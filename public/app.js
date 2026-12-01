@@ -18,6 +18,19 @@ const api = async (path, opts = {}) => {
   if (res.status === 401) { location.href = "/login"; return new Promise(() => {}); }
   return res.json();
 };
+// Page-styled stand-ins for confirm() and alert(). ask() resolves true only when the main button is
+// pressed; Escape, Cancel or a click outside resolve false. tell() is a notice with one button.
+function ask(message, { ok = "OK", cancel = "Cancel", danger = false } = {}) {
+  const d = $("#ask");
+  d.returnValue = "";
+  d.innerHTML = `<form method="dialog"><p id="askMsg">${esc(message)}</p><div class="row ask-actions">
+    ${cancel ? `<button value="" class="ghost">${esc(cancel)}</button>` : ""}
+    <button value="ok" class="${danger ? "danger" : ""}" autofocus>${esc(ok)}</button></div></form>`;
+  d.showModal();
+  return new Promise(done => d.addEventListener("close", () => done(d.returnValue === "ok"), { once: true }));
+}
+const tell = message => ask(message, { cancel: "" });
+$("#ask").addEventListener("click", e => { if (e.target === $("#ask")) $("#ask").close(); });
 const css = v => getComputedStyle(document.documentElement).getPropertyValue(v);
 // Progress stages walk from indigo → teal → green; endings get their own warning colors.
 const PALETTE = {
@@ -268,7 +281,7 @@ $("#refQ").addEventListener("input", renderRefList);
 $("#refRows").addEventListener("change", async e => {
   if (!e.target.matches(".refStatus")) return;
   const ref = await api(`/api/referrals/${e.target.closest("tr").dataset.id}`, { method: "PATCH", body: JSON.stringify({ status: e.target.value }) });
-  if (ref.error) return alert(ref.error);
+  if (ref.error) return tell(ref.error);
   replaceReferral(ref);
 });
 // Row notes save shortly after you stop typing, and again when you leave the box.
@@ -321,7 +334,7 @@ $("#refDetail").addEventListener("submit", async e => {
   e.preventDefault();
   const d = $("#refDetail");
   const ref = await api(`/api/referrals/${d.dataset.id}`, { method: "PATCH", body: JSON.stringify(Object.fromEntries(new FormData(e.target))) });
-  if (ref.error) return alert(ref.error);
+  if (ref.error) return tell(ref.error);
   replaceReferral(ref); d.close();
 });
 $("#refDetail").addEventListener("click", e => {
@@ -666,7 +679,7 @@ $("#resumeRows").addEventListener("click", async e => {
     for (const k of ["name", "url", "started_on", "notes"]) f[k].value = r[k];
     $("#resumeSave").textContent = "Save changes"; $("#resumeCancel").hidden = false; f.name.focus();
   }
-  if (e.target.matches(".resDel") && confirm(`Delete ${r.name}? Applications that picked it go back to "by date".`)) {
+  if (e.target.matches(".resDel") && await ask(`Delete ${r.name}? Applications that picked it go back to "by date".`, { ok: "Delete", danger: true })) {
     await api(`/api/resumes/${id}`, { method: "DELETE" });
     await load();
   }
@@ -688,13 +701,13 @@ function render() {
 // ---- Trash: deleting moves things here; restore within the server's TRASH_DAYS ----
 async function moveToTrash(kind, id, label) {
   const res = await api(`/api/${kind}/${id}`, { method: "DELETE" });
-  if (res.error) return alert(res.error);
+  if (res.error) return tell(res.error);
   await load();
   toast(`Moved ${label} to Trash.`, [["Undo", () => restoreFromTrash(kind, id)], ["View Trash", () => setView("trash")]]);
 }
 async function restoreFromTrash(kind, id) {
   const res = await api(`/api/trash/${kind}/${id}/restore`, { method: "POST" });
-  if (res.error) return alert(res.error);
+  if (res.error) return tell(res.error);
   hideToast(); await load();
 }
 let toastTimer;
@@ -723,12 +736,12 @@ async function renderTrash() {
 }
 $("#view-trash").addEventListener("click", async e => {
   if (e.target.id === "trashEmpty") {
-    if (!confirm("Delete everything in Trash for good? This can't be undone.")) return;
+    if (!await ask("Delete everything in Trash for good? This can't be undone.", { ok: "Delete all", danger: true })) return;
     await api("/api/trash", { method: "DELETE" }); return renderTrash();
   }
   const li = e.target.closest("li[data-id]"); if (!li) return;
   if (e.target.matches(".trRestore")) { await restoreFromTrash(li.dataset.kind, li.dataset.id); toast("Restored."); }
-  if (e.target.matches(".trForever") && confirm("Delete this for good? This can't be undone.")) {
+  if (e.target.matches(".trForever") && await ask("Delete this for good? This can't be undone.", { ok: "Delete", danger: true })) {
     await api(`/api/trash/${li.dataset.kind}/${li.dataset.id}`, { method: "DELETE" }); renderTrash();
   }
 });
@@ -1181,16 +1194,16 @@ $("#detail").addEventListener("submit", async e => {
   const id = $("#detail").dataset.id, f = e.target, data = Object.fromEntries(new FormData(f));
   const req = { info: [`/api/jobs/${id}`, "PATCH"], event: [`/api/jobs/${id}/events/${f.dataset.i}`, "PATCH"], addev: [`/api/jobs/${id}/events`, "POST"] }[f.dataset.act];
   const job = await api(req[0], { method: req[1], body: JSON.stringify(data) });
-  if (job.error) return alert(job.error);
+  if (job.error) return tell(job.error);
   replaceJob(job); openDetail(id);
 });
 $("#detail").addEventListener("click", async e => {
   const act = e.target.dataset.act;
   if (act === "close" || e.target === $("#detail")) return $("#detail").close();
-  if (act !== "delev" || !confirm("Remove this step?")) return;
+  if (act !== "delev" || !await ask("Remove this step?", { ok: "Remove", danger: true })) return;
   const id = $("#detail").dataset.id;
   const job = await api(`/api/jobs/${id}/events/${e.target.dataset.i}`, { method: "DELETE" });
-  if (job.error) return alert(job.error);
+  if (job.error) return tell(job.error);
   replaceJob(job); openDetail(id);
 });
 

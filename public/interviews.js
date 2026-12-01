@@ -170,12 +170,12 @@ $("#prepAdd").addEventListener("submit", async e => {
   e.preventDefault();
   const data = Object.fromEntries(new FormData(e.target));
   const note = await api("/api/prep", { method: "POST", body: JSON.stringify(data) });
-  if (note.error) return alert(note.error);
+  if (note.error) return tell(note.error);
   prepLib.push(note); e.target.reset(); renderPrepLib();
   $(`#prepList [data-prep="${note.id}"]`).open = true;
 });
 $("#prepList").addEventListener("click", async e => {
-  if (!e.target.matches(".prepDel") || !confirm("Delete this prep note?")) return;
+  if (!e.target.matches(".prepDel") || !await ask("Delete this prep note?", { ok: "Delete", danger: true })) return;
   const id = e.target.closest("[data-prep]").dataset.prep;
   await api(`/api/prep/${id}`, { method: "DELETE" });
   prepLib = prepLib.filter(n => n.id !== id); renderPrepLib();
