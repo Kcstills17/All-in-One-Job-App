@@ -1,3 +1,4 @@
+require "uri"
 # Sorting and matching job emails. No network: GmailIngest hands it plain emails from the Gmail
 # script, so the rules can be tested and tuned on their own.
 #
@@ -89,9 +90,14 @@ module GmailScan
   def self.key(name) = name.to_s.downcase.gsub(/\b(inc|llc|ltd|corp|co|corporation|company|technologies|labs|ai|hq)\b\.?/, " ")
                                          .gsub(/[^a-z0-9]+/, " ").strip
 
+  def self.ats_slug(url)
+    url.to_s[%r{(?:greenhouse\.io|lever\.co|ashbyhq\.com|smartrecruiters\.com(?:/oneclick-ui/company)?|workable\.com)/([\w%-]+)}i, 1]
+      .then { URI.decode_www_form_component(_1.to_s) }.tr("-_", " ").sub(/\d+\z/, "")
+  end
+
   # Which application an email is about. Returns { app:, confidence: :company | :role } or
   # { app: nil, candidates: [...] } when it's ambiguous or unknown. `apps` are hashes with
-  # :id, :company, :title, :applied_on (Date or nil); only those applied on or before the email count.
+  # :id, :company, :title, :url, :applied_on (Date or nil); only those applied on or before the email count.
   def self.match(email, apps)
     address = email[:from_address].to_s.downcase
     domain = address[/@([^>]+)\z/, 1].to_s
@@ -104,15 +110,23 @@ module GmailScan
     # other companies' names (LinkedIn's "people also viewed", signatures, newsletters).
     strong = " #{key("#{email[:from_name]} #{email[:subject]}")} "
     eligible = apps.select { |a| !a[:applied_on] || !email[:date] || a[:applied_on] <= email[:date] }
-    by_company = eligible.group_by { key(_1[:company]) }.reject { |k, _| k.empty? }
-    hits = by_company.select do |k, _|
+    glued = strong.delete(" ")
+    hit = lambda do |k|
       squashed = k.delete(" ")
       strong.include?(" #{k} ") || (domain_word.size > 2 && squashed == domain_word) ||
-        (squashed.size >= 5 && local.start_with?(squashed))
+        (squashed.size >= 5 && local.start_with?(squashed)) ||
+        (squashed.size >= 6 && glued.include?(squashed)) # "Hingehealth" saved, "Hinge Health" sent
+    end
+    hits = eligible.filter_map { |a| (k = key(a[:company])).empty? || !hit[k] ? nil : [a, k.delete(" ").size] }
+    if hits.empty?
+      # A saved name can differ from the one the company signs with ("NIQ" vs "NielsenIQ"), so the
+      # company in a job-site link (jobs.smartrecruiters.com/NielsenIQ/...) is offered as a likely
+      # match. Only offered: a link pasted into the wrong application would otherwise misfile emails.
+      return { app: nil, candidates: eligible.select { (k = key(ats_slug(_1[:url]))).size > 2 && hit[k] } }
     end
     # The longest company name wins when one contains another ("Scale" vs "Scale AI").
-    company, list = hits.max_by { |k, _| k.size }
-    return { app: nil, candidates: [] } unless company
+    best = hits.map(&:last).max
+    list = hits.select { _2 == best }.map(&:first)
     return { app: list.first, confidence: :company } if list.size == 1
 
     words = ->(s) { key(s).split.reject { _1.size < 3 }.to_set }

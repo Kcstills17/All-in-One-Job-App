@@ -16,7 +16,7 @@ module GmailIngest
     raise ArgumentError, "send at most #{MAX_EMAILS} emails at a time" if emails.size > MAX_EMAILS
     apps = Application.where(account_id: account_id, deleted_at: nil).eager(:events).all
                       .reject { _1.history.last&.stage == "Saved" }
-                      .map { { id: _1.id, company: _1.company, title: _1.title, applied_on: _1.applied_on } }
+                      .map { { id: _1.id, company: _1.company, title: _1.title, url: _1.url, applied_on: _1.applied_on } }
     mine = EmailMatch.where(account_id: account_id)
     counts = Hash.new(0)
     emails.each do |raw|
