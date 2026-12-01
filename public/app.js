@@ -1156,8 +1156,23 @@ function openDetail(id) {
       <input type="time" name="at" aria-label="Time (optional)" title="Time (optional, for interviews)">
       <button>Add</button>
       <textarea name="note" placeholder="Notes for this step"></textarea>
-    </form>`;
+    </form>
+    <h2 style="margin-top:18px">Emails</h2>
+    <ul class="inbox-list" id="jobEmails"><li class="sub">Loading…</li></ul>`;
   if (!d.open) d.showModal();
+  loadJobEmails(id);
+}
+
+// Gmail emails about this job, from the Gmail script: receipts, replies and approved suggestions.
+const EMAIL_KIND = { rejected: "Rejection", moving_on: "Next step" };
+async function loadJobEmails(id) {
+  const got = await api(`/api/jobs/${id}/emails`).catch(() => []), list = Array.isArray(got) ? got : [], el = $("#jobEmails");
+  if (!el || $("#detail").dataset.id !== String(id)) return; // another job was opened meanwhile
+  el.innerHTML = list.length ? list.map(m => `<li>
+    <div class="inbox-head"><b>${esc(m.email_on)}</b> · ${esc(m.sender)}${EMAIL_KIND[m.category] ? ` · ${EMAIL_KIND[m.category]}` : ""}
+      <a href="${esc(m.gmail_url)}" target="_blank" rel="noopener">Open in Gmail ↗</a></div>
+    <div><b>${esc(m.subject)}</b></div>
+    <div class="iv-quote">${esc(m.sentence)}</div></li>`).join("") : `<li class="sub">No emails about this job yet.</li>`;
 }
 const nextStage = j => STAGES[Math.min(STAGES.indexOf(stageOf(j)) + 1, STAGES.indexOf("Accepted"))] || "Recruiter Screen";
 
