@@ -97,6 +97,24 @@ task :import do
   puts "Imported into #{ENV.fetch('EMAIL')}: #{Import.run(ENV.fetch('EMAIL'), dir)}"
 end
 
+desc "Re-sort pending Gmail next-step suggestions with the current rules: rake gmail:refile [DRY=1]"
+task "gmail:refile" do
+  require_relative "models"
+  require_relative "gmail_scan"
+  # Only next steps: their saved sentence holds the deciding phrase. Rejections stay as they are.
+  counts = Hash.new(0)
+  EmailMatch.where(status: "pending", category: "moving_on").all.each do |m|
+    now = GmailScan.classify({ subject: "", text: m.sentence })&.dig(:category)
+    next counts[:still_next_step] += 1 if now == :moving_on
+    change = if now == :rejected then { category: "rejected" }
+             elsif m.application_id then { category: "context", status: "filed" }   # kept under its application
+             else { category: "context", status: "dismissed" } end                  # no application to keep it under
+    counts[now == :rejected ? :now_rejection : m.application_id ? :filed_under_application : :dismissed] += 1
+    m.update(change) unless ENV["DRY"]
+  end
+  puts "#{ENV['DRY'] ? 'Would change' : 'Changed'}: #{counts}"
+end
+
 desc "Write one account's data as jobs.json + referrals.json: rake export EMAIL=you@example.com TO=dir"
 task :export do
   require_relative "export"
