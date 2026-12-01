@@ -16,7 +16,9 @@ module GmailScan
       "not been selected", "were not selected", "was not selected", "unable to offer you", "position has been filled",
       "role has been filled", "has been filled", "filled or closed", "decided to go in a different direction",
       "regret to inform", "not a match for", "no longer under consideration", "will not be proceeding",
-      "won't be proceeding", "decided to move on", "decided we won't", "it is unfortunate that"
+      "won't be proceeding", "decided to move on", "decided we won't", "it is unfortunate that",
+      # Patterns, for wording with a word in between: "has recently been filled", "is no longer available".
+      /\b(has|have)( \w+)? been (filled|closed)\b/, /\b(role|position|job|opening) is no longer (open|available)\b/
     ],
     moving_on: [
       "schedule a call", "schedule a time", "schedule an interview", "schedule your interview", "set up a time",
@@ -49,7 +51,8 @@ module GmailScan
     # A reply's subject repeats the first email's ("Re: Schedule an interview"), so only its own text counts.
     down = (email[:subject].to_s.match?(/\A\s*re\s*:/i) ? email[:text].to_s : text).downcase
     RULES.each do |group, phrases|
-      phrase = phrases.find { down.include?(_1) } or next
+      found = phrases.find { _1.is_a?(Regexp) ? down.match?(_1) : down.include?(_1) } or next
+      phrase = found.is_a?(Regexp) ? down[found] : found
       next if group == :maybe_moving_on && !text.match?(JOB_WORDS)
       body = email[:text].to_s.gsub(/\s+/, " ")
       return { category: group == :maybe_moving_on ? :context : group, phrase: phrase,

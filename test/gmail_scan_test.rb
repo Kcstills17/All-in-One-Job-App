@@ -93,6 +93,15 @@ class GmailRealWorldTest < Minitest::Test
     assert_equal :rejected, cat(text: "Unfortunately we've reviewed your application and have decided we won't move forward.")
   end
 
+  def test_filled_or_closed_roles_with_a_word_in_between_are_rejections
+    flock = "Thank you so much for your interest in Flock as the next step in your career. Unfortunately, the Software Engineer III (Planner) role has recently been filled."
+    r = GmailScan.classify(email(subject: "Flock", text: flock))
+    assert_equal [:rejected, "Unfortunately, the Software Engineer III (Planner) role has recently been filled."], [r[:category], r[:sentence]]
+    assert_equal :rejected, cat(text: "The position has now been filled.")
+    assert_equal :rejected, cat(text: "This role is no longer available.")
+    assert_equal :rejected, cat(text: "The position has been closed.")
+  end
+
   APPS = [{ id: 1, company: "Snowflake", title: "Solutions Engineer", applied_on: Date.new(2026, 2, 2) },
           { id: 2, company: "PoolCorp", title: "Counter Sales Associate", applied_on: Date.new(2026, 9, 1) },
           { id: 3, company: "RealPage", title: "Help Desk Coordinator", applied_on: Date.new(2026, 9, 1) }].freeze
