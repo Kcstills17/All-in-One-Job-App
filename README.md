@@ -39,6 +39,23 @@ It runs on [Render](https://render.com)'s free web plan with a free [Neon](https
 
 Schema changes in `migrate/` apply themselves: the service runs `rake migrate:app` each time it starts. Changes to the password table (`migrate_password/`) still need `RACK_ENV=production bundle exec rake migrate` from your machine. Sign-ups stay closed unless `SIGNUPS_OPEN=true` is set.
 
+### Backups
+
+`.github/workflows/backup.yml` dumps the database every night, encrypts it with a passphrase, and keeps it as a workflow artifact for 14 days. Add two repo secrets: `DATABASE_URL` (from `.env.production`) and `BACKUP_PASSPHRASE` (keep a copy next to `COLUMN_KEY`; both are needed to read a backup). Password hashes aren't backed up.
+
+To undo bad changes in the live database, download an artifact and replace the tracker's tables with the backup's (accounts and logins stay as they are). `pg_restore` must be version 18 or newer: `brew install libpq`.
+
+```sh
+gpg -d -o db.dump backup-YYYY-MM-DD.dump.gpg
+URL='<DATABASE_URL from .env.production>'
+T="resumes applications application_events companies email_matches gmail_tokens prep_notes referrals"  # parents first
+psql "$URL" -c "truncate ${T// /,}"
+for t in $T; do pg_restore --data-only --no-owner --no-privileges -t $t -d "$URL" db.dump; done
+rm db.dump
+```
+
+GitHub pauses scheduled workflows after 60 days with no repo activity; re-enable it from the Actions tab.
+
 ## Privacy and security
 
 - **Your data is encrypted.** Everything you type is encrypted before it's stored, so it can't be read straight out of the database. That covers companies, roles, links, notes and referral contacts.
