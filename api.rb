@@ -46,6 +46,11 @@ module Api
           r.patch { update_job(job, r.POST) }
           r.delete { job.update(deleted_at: Time.now); { ok: true } } # to Trash
         end
+        # Gmail emails about this job (filed context and suggestions), oldest first. Dismissed ones are left out.
+        r.get "emails" do
+          EmailMatch.where(account_id: account_id, application_id: job.id).exclude(status: "dismissed")
+                    .order(:email_on, :id).all.map { _1.to_api(GmailToken[account_id]&.mailbox) }
+        end
         r.on "events" do
           r.is { r.post { job.add_event(event_attrs(r.POST)); job.refresh.to_api } }
           r.is Integer do |idx|
