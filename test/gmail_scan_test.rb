@@ -77,6 +77,27 @@ class GmailRealWorldTest < Minitest::Test
     assert_equal :moving_on, cat(subject: "Checking your availability for a phone interview", text: "")
   end
 
+  # Real receipts that named an interview or a call only as something that might happen later.
+  def test_maybes_and_promises_arent_invitations
+    assert_equal :confirmation, cat(subject: "Thank you for applying to ClickHouse!",
+      text: "Our team will review your application. In the meantime, we would like to invite you to follow us on LinkedIn to stay in touch.")
+    refute_equal :moving_on, cat(subject: "Software Engineer III - Lab Data Automation - TetraScience",
+      text: "Thank you for your application. If you are among qualified candidates, you will receive an email from one of our recruiters to schedule a phone interview.")
+    assert_equal :confirmation, cat(subject: "Thank you for applying!",
+      text: "If your application seems like a good fit for the position, we will reach out to you to schedule a time to discuss this opportunity further.")
+    refute_equal :moving_on, cat(subject: "Flock Safety | Update on Your Application",
+      text: "Hi Zane, Thank you so much for your interest in Flock Safety and for taking the time to consider us as the next step in your career.")
+    refute_equal :moving_on, cat(subject: "Your application", text: "Should you be selected, we'll schedule a call with the hiring manager.")
+    refute_equal :moving_on, cat(subject: "Following up on your application", text: "We're still reviewing. If it's a good fit, we will reach out to schedule a call.")
+    refute_equal :moving_on, cat(subject: "Re: Support Engineer role", text: "Thanks for checking in! If there's a match, someone from our team will set up a time to chat.")
+  end
+
+  def test_real_invitations_with_an_if_still_count
+    assert_equal :moving_on, cat(subject: "Next steps", text: "We'd like to schedule a call. Let me know if you are available Tuesday.")
+    assert_equal :moving_on, cat(subject: "Acme", text: "Please share your availability if you are still interested.")
+    assert_equal :moving_on, cat(subject: "Interview", text: "We'd like to invite you to interview with the team.")
+  end
+
   def test_vague_next_steps_and_reply_subjects_arent_invites
     assert_equal :context, cat(subject: "Your application", text: "We'll share next steps soon.")
     assert_nil cat(subject: "Re: Schedule an interview", text: "Tuesday works, thanks!")
