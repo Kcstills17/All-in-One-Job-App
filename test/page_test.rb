@@ -17,6 +17,7 @@ class PageTest < Minitest::Test
     %w[/app.js /followups.js /calendar.js /resumes.js /interviews.js /inbox.js /app.css /vendor/d3.min.js /vendor/d3-sankey.min.js].each do |path|
       get path
       assert_equal 200, last_response.status, path
+      assert_equal "no-cache", last_response.headers["cache-control"], "#{path}: re-checked after every deploy"
     end
     get "/login" # rendered pages (the dashboard included) carry the policy; browsers apply it to what they load
     policy = last_response.headers["content-security-policy"]

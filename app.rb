@@ -56,7 +56,9 @@ class App < Roda
   plugin :flash
   plugin :route_csrf, csrf_failure: :empty_403 # a form without a valid token gets a plain 403
   plugin :render, escape: true, layout: "layout"
-  plugin :public # public/: the page's html, css, js and d3 (no user data in them)
+  # public/: the page's html, css, js and d3 (no user data in them). no-cache makes the browser ask each time
+  # (a cheap 304 when unchanged), so after a deploy it never runs old JS against the new page.
+  plugin :public, headers: { "cache-control" => "no-cache" }
 
   plugin :rodauth do
     db DB
