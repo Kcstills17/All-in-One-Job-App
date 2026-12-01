@@ -105,66 +105,123 @@ function searchJobs(q) {
   return jobs.filter(j => { const hay = `${j.company} ${j.title} ${j.applied_on}`.toLowerCase(); return ws.every(w => hay.includes(w)); })
     .sort((a, b) => (b.applied_on || "").localeCompare(a.applied_on || "")).slice(0, 8);
 }
-const pickButtons = list => list.map(c => `<button type="button" class="ghost inCand" data-id="${c.id}">${esc(jobLabel(c))}</button>`).join("");
+const pickButtons = (list, picked) => list.map(c => `<button type="button" class="ghost inCand" data-id="${c.id}" aria-pressed="${c.id === picked}">${esc(jobLabel(c))}</button>`).join("");
+
+// Inbox state that survives re-rendering: applications picked by hand, stages changed by hand, the
+// selection for bulk actions, and the category filter.
+const inboxPicks = new Map(), inboxStages = new Map(), inboxSelected = new Set();
+let inboxShow = "all";
+const matchedJob = m => jobs.find(j => j.id === m.application_id);
+const jobFor = m => jobs.find(j => j.id === inboxPicks.get(m.id)) || matchedJob(m);
+const stageFor = (m, job) => inboxStages.get(m.id) || (job ? suggestedStage(m, job) : (m.category === "rejected" ? "Rejected" : "Recruiter Screen"));
+const INBOX_GROUPS = [["matched", "Matched to an application", "Check the step, then approve. Select several to approve them together."],
+  ["unmatched", "Needs a match", "Pick the application from the likely ones, or search your list. Picked emails can be approved together."]];
 
 function renderInbox() {
-  const list = Array.isArray(gmailMatches) ? gmailMatches : [];
-  const groups = [["rejected", "Rejections"], ["moving_on", "Moving on"]];
-  $("#inboxEmpty").hidden = list.length > 0;
-  $("#inboxGroups").innerHTML = groups.map(([cat, label]) => {
-    const items = list.filter(m => m.category === cat);
+  const all = Array.isArray(gmailMatches) ? gmailMatches : [];
+  for (const id of inboxSelected) if (!all.some(m => m.id === id)) inboxSelected.delete(id);
+  $("#inboxEmpty").hidden = all.length > 0;
+  $("#inboxTools").hidden = !all.length;
+  const n = cat => all.filter(m => cat === "all" || m.category === cat).length;
+  $("#inboxShow").innerHTML = [["all", "All"], ["rejected", "Rejections"], ["moving_on", "Next steps"]]
+    .map(([v, label]) => `<option value="${v}" ${v === inboxShow ? "selected" : ""}>${label} (${n(v)})</option>`).join("");
+  const shown = all.filter(m => inboxShow === "all" || m.category === inboxShow);
+  $("#inboxGroups").innerHTML = INBOX_GROUPS.map(([key, label, hint]) => {
+    const items = shown.filter(m => !!matchedJob(m) === (key === "matched"));
     if (!items.length) return "";
-    const matched = items.filter(m => m.application_id && jobs.some(j => j.id === m.application_id)).length;
-    return `<section class="inbox-group"><div class="row spread"><h3>${label} (${items.length})</h3>
-      ${matched ? `<button type="button" class="ghost inApproveAll" data-cat="${cat}">Approve all ${matched} matched</button>` : ""}</div>
+    return `<section class="inbox-group" data-group="${key}">
+      <label class="inbox-group-head"><input type="checkbox" class="inSelAll" aria-label="Select every email in ${label}"><h3>${label} (${items.length})</h3></label>
+      <p class="sub" style="margin:0">${hint}</p>
       <ul class="inbox-list">${items.map(inboxItem).join("")}</ul></section>`;
   }).join("");
+  updateBulk();
+}
+
+// The selection count, the bulk buttons, and each group's select-all box.
+function updateBulk() {
+  const n = inboxSelected.size;
+  $("#inboxSelCount").textContent = n ? `${n} selected` : "Select emails to approve or dismiss many at once";
+  $("#inboxBulkApprove").disabled = $("#inboxBulkDismiss").disabled = $("#inboxSelClear").hidden = !n;
+  $("#inboxBulkApprove").hidden = $("#inboxBulkDismiss").hidden = !n;
+  document.querySelectorAll("#inboxGroups .inbox-group").forEach(g => {
+    const ids = [...g.querySelectorAll("li[data-id]")].map(li => li.dataset.id), on = ids.filter(id => inboxSelected.has(id)).length;
+    const box = g.querySelector(".inSelAll");
+    box.checked = on > 0 && on === ids.length; box.indeterminate = on > 0 && on < ids.length;
+  });
+}
+
+const chosenText = (m, job) => `→ <b>${esc(jobLabel(job))}</b> · now ${esc(stageOf(job))}` +
+  (appliedAfter(job, m) ? ` <span class="inWarn">applied after this email (${esc(m.email_on)}), so it's probably a different one</span>` : "");
+
+// Picking an application by hand: from the likely ones, a search of your list, or a new one.
+function picker(m, likely, job) {
+  return `<div class="inPicker"><span class="sub" style="margin:0">Which application? <span class="inChosen">${job ? chosenText(m, job) : ""}</span></span>
+    ${likely.length ? `<span class="inCands"><span class="sub" style="margin:0">Likely:</span>${pickButtons(likely, job?.id)}</span>` : ""}
+    <input type="search" class="inPick" placeholder="Search your applications by company, role or date" aria-label="Search your applications for this email" autocomplete="off">
+    <span class="inCands inResults"></span>
+    ${addForm(m, likely.length)}</div>`;
 }
 
 function inboxItem(m) {
-  const job = jobs.find(j => j.id === m.application_id);
-  const likely = job ? [] : likelyJobs(m);
-  const target = job
-    ? `<span class="sub" style="margin:0">→ <span class="link" data-open="${job.id}">${esc(jobLabel(job))}</span> · now ${esc(stageOf(job))}</span>`
-    : `<div class="inPicker"><span class="sub" style="margin:0">Which application? <span class="inChosen"></span></span>
-        ${likely.length ? `<span class="inCands"><span class="sub" style="margin:0">Likely:</span>${pickButtons(likely)}</span>` : ""}
-        <input type="search" class="inPick" placeholder="Search by company, role or date" aria-label="Search your applications for this email" autocomplete="off">
-        <span class="inCands inResults"></span>
-        ${addForm(m, likely.length)}</div>`;
+  const matched = matchedJob(m), job = jobFor(m);
+  const target = matched
+    ? `<span class="sub" style="margin:0">→ <span class="link" data-open="${job.id}">${esc(jobLabel(job))}</span> · now ${esc(stageOf(job))}${job !== matched ? " (changed by you)" : ""}</span>
+       <details class="inChange"><summary>Wrong application? Find the right one</summary>${picker(m, [], job !== matched ? job : null)}</details>`
+    : picker(m, likelyJobs(m), job);
   return `<li data-id="${m.id}" data-job="${job?.id || ""}">
-    <div class="inbox-head"><b>${esc(m.email_on || "")}</b> · ${esc(m.sender)} <a href="${esc(m.gmail_url)}" target="_blank" rel="noopener">Open in Gmail ↗</a></div>
+    <div class="inbox-head"><input type="checkbox" class="inCheck" aria-label="Select this email" ${inboxSelected.has(m.id) ? "checked" : ""}>
+      <b>${esc(m.email_on || "")}</b> · ${esc(m.sender)} · ${m.category === "rejected" ? "Rejection" : "Next step"}
+      <a href="${esc(m.gmail_url)}" target="_blank" rel="noopener">Open in Gmail ↗</a></div>
     <div><b>${esc(m.subject)}</b></div>
     <div class="iv-quote">${esc(m.sentence)}</div>
     ${target}
     <div class="row inbox-actions">
-      <select class="inStage" aria-label="Stage to add">${options(job ? suggestedStage(m, job) : (m.category === "rejected" ? "Rejected" : "Recruiter Screen"))}</select>
+      <select class="inStage" aria-label="Stage to add">${options(stageFor(m, job))}</select>
       <button type="button" class="inApprove">Approve</button>
       <button type="button" class="ghost inDismiss">Dismiss</button>
     </div></li>`;
 }
 
-async function inboxAct(li, action) {
-  const id = li.dataset.id, buttons = li.querySelectorAll("button");
-  buttons.forEach(b => b.disabled = true);
-  const body = action === "approve" ? { application_id: li.dataset.job, stage: li.querySelector(".inStage").value } : {};
-  const res = await api(`/api/gmail/matches/${id}/${action}`, { method: "POST", body: JSON.stringify(body) });
-  if (res.error) { buttons.forEach(b => b.disabled = false); return alert(res.error); }
-  gmailMatches = gmailMatches.filter(m => m.id !== id);
-  if (res.job) replaceJob(res.job); else render();
+// Approve or dismiss: one email (its row's buttons) or every selected one (the bar at the top).
+async function inboxAct(action, ids) {
+  const chosen = gmailMatches.filter(m => ids.includes(m.id));
+  const ready = action === "dismiss" ? chosen : chosen.filter(jobFor);
+  if (!ready.length) return alert(chosen.length > 1 ? "Pick an application for the selected emails first." : "Pick the application this email is about first.");
+  const skipped = chosen.length - ready.length;
+  if (ids.length > 1 && !confirm(`${action === "approve" ? "Add a step for" : "Dismiss"} ${ready.length} email${ready.length === 1 ? "" : "s"}?` +
+    (skipped ? ` ${skipped} without an application stay selected.` : ""))) return;
+  document.querySelectorAll("#view-inbox button").forEach(b => b.disabled = true);
+  const items = ready.map(m => ({ id: m.id, application_id: jobFor(m)?.id, stage: stageFor(m, jobFor(m)) }));
+  const res = await api("/api/gmail/matches/bulk", { method: "POST", body: JSON.stringify({ action, items }) });
+  if (res.error) { renderInbox(); return alert(res.error); }
+  const done = new Set(ready.map(m => m.id));
+  gmailMatches = gmailMatches.filter(m => !done.has(m.id));
+  done.forEach(id => { inboxSelected.delete(id); inboxPicks.delete(id); inboxStages.delete(id); });
+  if (ready.length > 1) toast(`${action === "approve" ? "Approved" : "Dismissed"} ${ready.length}.`);
+  if (action === "approve") await load(); else render(); // approving adds steps to applications
 }
+
+$("#inboxShow").addEventListener("change", e => { inboxShow = e.target.value; renderInbox(); });
+$("#inboxBulkApprove").addEventListener("click", () => inboxAct("approve", [...inboxSelected]));
+$("#inboxBulkDismiss").addEventListener("click", () => inboxAct("dismiss", [...inboxSelected]));
+$("#inboxSelClear").addEventListener("click", () => { inboxSelected.clear(); renderInbox(); });
+
+$("#view-inbox").addEventListener("change", e => {
+  const li = e.target.closest("li[data-id]");
+  if (e.target.matches(".inCheck")) { e.target.checked ? inboxSelected.add(li.dataset.id) : inboxSelected.delete(li.dataset.id); updateBulk(); }
+  if (e.target.matches(".inStage")) inboxStages.set(li.dataset.id, e.target.value);
+  if (e.target.matches(".inSelAll")) {
+    e.target.closest(".inbox-group").querySelectorAll("li[data-id]").forEach(row => {
+      e.target.checked ? inboxSelected.add(row.dataset.id) : inboxSelected.delete(row.dataset.id);
+      row.querySelector(".inCheck").checked = e.target.checked;
+    });
+    updateBulk();
+  }
+});
 
 $("#view-inbox").addEventListener("click", async e => {
   const li = e.target.closest("li[data-id]");
   if (e.target.dataset.open) return openDetail(e.target.dataset.open);
-  if (e.target.matches(".inApproveAll")) {
-    const cat = e.target.dataset.cat;
-    if (!confirm(`Add a step to every matched ${cat === "rejected" ? "rejection" : "next-steps email"}?`)) return;
-    e.target.disabled = true;
-    const res = await api("/api/gmail/matches/approve-all", { method: "POST", body: JSON.stringify({ category: cat }) });
-    if (res.error) return alert(res.error);
-    toast(`Approved ${res.approved}.`); await load();
-    return;
-  }
   if (!li) return;
   if (e.target.matches(".inCand")) choose(li, e.target.dataset.id);
   if (e.target.matches(".inCreate")) {
@@ -175,14 +232,10 @@ $("#view-inbox").addEventListener("click", async e => {
     e.target.disabled = false;
     if (job.error) return alert(job.error);
     jobs.unshift(job); commonWords = null;
-    box.open = false; box.querySelector("summary").textContent = `Added ${jobLabel(job)}`;
     choose(li, job.id);
   }
-  if (e.target.matches(".inApprove")) {
-    if (!li.dataset.job) return alert("Pick the application this email is about first.");
-    inboxAct(li, "approve");
-  }
-  if (e.target.matches(".inDismiss")) inboxAct(li, "dismiss");
+  if (e.target.matches(".inApprove")) inboxAct("approve", [li.dataset.id]);
+  if (e.target.matches(".inDismiss")) inboxAct("dismiss", [li.dataset.id]);
 });
 // Not in the tracker yet: make the application from the email, then approve adds the step to it.
 function addForm(m, hasLikely) {
@@ -196,15 +249,16 @@ function addForm(m, hasLikely) {
     </div></details>`;
 }
 
-// Picking an application: remember it, show it, and suggest the stage for that application.
+// Picking an application: remember it, select the email for bulk approval, and redraw its row with the
+// stage suggested for that application.
 function choose(li, jobId) {
-  const job = jobs.find(j => j.id === jobId);
-  li.dataset.job = jobId;
-  li.querySelectorAll(".inCand").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.id === jobId)));
   const m = gmailMatches.find(x => x.id === li.dataset.id);
-  li.querySelector(".inChosen").innerHTML = `→ <b>${esc(jobLabel(job))}</b> · now ${esc(stageOf(job))}` +
-    (appliedAfter(job, m) ? ` <span class="inWarn">applied after this email (${esc(m.email_on)}), so it's probably a different one</span>` : "");
-  li.querySelector(".inStage").value = suggestedStage(gmailMatches.find(m => m.id === li.dataset.id), job);
+  inboxPicks.set(m.id, jobId); inboxStages.delete(m.id); inboxSelected.add(m.id);
+  const open = !!li.querySelector(".inChange[open]");
+  li.outerHTML = inboxItem(m);
+  const row = $(`#inboxGroups li[data-id="${m.id}"]`);
+  if (open) row.querySelector(".inChange").open = true;
+  updateBulk();
 }
 // Typing in the search box lists matching applications as buttons right under it.
 $("#view-inbox").addEventListener("input", e => {
@@ -212,5 +266,5 @@ $("#view-inbox").addEventListener("input", e => {
   const li = e.target.closest("li"), found = searchJobs(e.target.value);
   li.querySelector(".inResults").innerHTML = e.target.value.trim()
     ? (found.length ? pickButtons(found) : `<span class="sub" style="margin:0">No applications match.</span>`) : "";
-  if (li.dataset.job) li.querySelectorAll(".inResults .inCand").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.id === li.dataset.job)));
+  li.querySelectorAll(".inResults .inCand").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.id === inboxPicks.get(li.dataset.id))));
 });

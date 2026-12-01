@@ -63,6 +63,13 @@
   .inbox-list { list-style:none; margin:6px 0 0; padding:0; }
   .inbox-list > li { display:grid; gap:6px; padding:12px 0; border-top:1px solid var(--line); font-size:14px; }
   .inbox-head { color:var(--text2); } .inbox-head a { margin-left:6px; }
+  .inbox-head .inCheck { margin:0 6px 0 0; vertical-align:middle; }
+  .inbox-tools { position:sticky; top:0; z-index:2; justify-content:space-between; gap:10px; padding:10px 0; margin-bottom:6px;
+    background:var(--card); border-bottom:1px solid var(--line); }
+  .inbox-bulk { gap:8px; }
+  .inbox-group-head, .inbox-list > li { scroll-margin-top:64px; }
+  .inbox-group-head { display:flex; align-items:center; gap:8px; } .inbox-group-head h3 { margin:0; font-size:15px; color:var(--text); }
+  .inChange summary { cursor:pointer; color:var(--text2); font-size:13px; }
   .inbox-actions { gap:8px; } .inbox-actions select { max-width:220px; }
   .inPicker { display:grid; gap:6px; }
   .inPick { display:block; width:100%; max-width:520px; }
