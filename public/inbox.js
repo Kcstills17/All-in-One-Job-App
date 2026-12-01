@@ -194,14 +194,21 @@ async function inboxAct(action, ids) {
   if (ids.length > 1 && !await ask(`${action === "approve" ? "Add a step for" : "Dismiss"} ${ready.length} email${ready.length === 1 ? "" : "s"}?` +
     (skipped ? ` ${skipped} without an application stay selected.` : ""), { ok: `${action === "approve" ? "Approve" : "Dismiss"} ${ready.length}` })) return;
   document.querySelectorAll("#view-inbox button").forEach(b => b.disabled = true);
+  const rows = ready.map(m => $(`#inboxGroups li[data-id="${m.id}"]`)).filter(Boolean);
+  rows.forEach(r => r.classList.add("busy"));
   const items = ready.map(m => ({ id: m.id, application_id: jobFor(m)?.id, stage: stageFor(m, jobFor(m)) }));
   const res = await api("/api/gmail/matches/bulk", { method: "POST", body: JSON.stringify({ action, items }) });
   if (res.error) { renderInbox(); return tell(res.error); }
+  rows.forEach(r => r.classList.remove("busy"));
+  await leave(rows, action === "approve" ? "ok" : "no");
+  const one = ready.length === 1 && jobFor(ready[0]);
+  toast(action === "dismiss" ? (ready.length > 1 ? `Dismissed ${ready.length} emails.` : "Dismissed.")
+    : one ? `Added ${items[0].stage} to ${one.company || "the application"}.` : `Added steps to ${ready.length} applications.`);
   const done = new Set(ready.map(m => m.id));
   gmailMatches = gmailMatches.filter(m => !done.has(m.id));
   done.forEach(id => { inboxSelected.delete(id); inboxPicks.delete(id); inboxStages.delete(id); });
-  if (ready.length > 1) toast(`${action === "approve" ? "Approved" : "Dismissed"} ${ready.length}.`);
-  if (action === "approve") await load(); else render(); // approving adds steps to applications
+  render();
+  if (action === "approve") load(); // refreshes the applications that got a step, without holding up the Inbox
 }
 
 $("#inboxShow").addEventListener("change", e => { inboxShow = e.target.value; renderInbox(); });

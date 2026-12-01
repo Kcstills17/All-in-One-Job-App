@@ -12,12 +12,55 @@ const isLead = j => stageOf(j) === "Saved";
 let csrfToken;
 const csrf = () => csrfToken ??= fetch("/api/session").then(r => r.json()).then(s => s.csrf);
 const api = async (path, opts = {}) => {
-  const headers = { "content-type": "application/json" };
-  if (opts.method && opts.method !== "GET") headers["x-csrf-token"] = await csrf();
-  const res = await fetch(path, { ...opts, headers });
+  const headers = { "content-type": "application/json" }, write = opts.method && opts.method !== "GET";
+  if (!write) return get(path, headers);
+  saveState("busy");
+  try {
+    headers["x-csrf-token"] = await csrf();
+    const res = await fetch(path, { ...opts, headers });
+    if (res.status === 401) { location.href = "/login"; return new Promise(() => {}); }
+    const data = await res.json();
+    saveState(res.ok && !data?.error ? "done" : "fail");
+    return data;
+  } catch (e) { saveState("fail"); throw e; }
+};
+const get = async (path, headers) => {
+  const res = await fetch(path, { headers });
   if (res.status === 401) { location.href = "/login"; return new Promise(() => {}); }
   return res.json();
 };
+
+// ---- Motion: feedback for actions (styles in app.css; reduced motion shortens them to ~0) ----
+// The save pill: Saving… while any change is in flight, then Saved, or Not saved (stays longer).
+let saving = 0, saveTimer;
+function saveState(state) {
+  const el = $("#saveState");
+  saving = Math.max(0, saving + (state === "busy" ? 1 : -1));
+  if (state === "done" && saving) return; // others still in flight
+  clearTimeout(saveTimer);
+  el.className = saving ? "busy" : state;
+  el.innerHTML = saving ? `<i class="spin" aria-hidden="true"></i>Saving…` : state === "fail" ? "Not saved" : "✓ Saved";
+  el.hidden = false;
+  if (!saving) saveTimer = setTimeout(() => { el.hidden = true; }, state === "fail" ? 4000 : 1400);
+}
+// Plays a CSS animation class and resolves when it ends (or soon after, if it never starts).
+function play(el, cls) {
+  if (!el) return Promise.resolve();
+  el.classList.remove(cls); void el.offsetWidth; // restart if it's already playing
+  el.classList.add(cls);
+  return new Promise(done => {
+    const end = () => { clearTimeout(t); done(); };
+    const t = setTimeout(end, 600);
+    el.addEventListener("animationend", end, { once: true });
+  });
+}
+// Rows leaving a list: "ok" slides right with a green tint (approved, restored), "no" slides left.
+const leave = (els, how = "no") => Promise.all([...els].filter(Boolean).map(el => play(el, `leave-${how}`)));
+// After the next render, flash the rows with these ids in the open view (a change you just made).
+function highlight(...ids) {
+  requestAnimationFrame(() => ids.forEach(id =>
+    document.querySelectorAll(`.view:not([hidden]) [data-id="${CSS.escape(String(id))}"]`).forEach(el => play(el, "flash"))));
+}
 // Page-styled stand-ins for confirm() and alert(). ask() resolves true only when the main button is
 // pressed; Escape, Cancel or a click outside resolve false. tell() is a notice with one button.
 function ask(message, { ok = "OK", cancel = "Cancel", danger = false } = {}) {
@@ -258,7 +301,7 @@ function renderRefList() {
       <td><button class="ghost delRef" title="Delete" aria-label="Delete ${esc(r.name)}">✕</button></td>
     </tr>`; }).join("");
 }
-function replaceReferral(ref) { referrals[referrals.findIndex(r => r.id === ref.id)] = ref; render(); }
+function replaceReferral(ref) { referrals[referrals.findIndex(r => r.id === ref.id)] = ref; render(); highlight(ref.id); }
 
 $("#refAdd").addEventListener("submit", async e => {
   e.preventDefault();
@@ -266,7 +309,7 @@ $("#refAdd").addEventListener("submit", async e => {
   $("#refMsg").textContent = data.url ? "Fetching role details…" : "Saving…";
   const ref = await api("/api/referrals", { method: "POST", body: JSON.stringify(data) });
   if (ref.error) return void ($("#refMsg").textContent = `Error: ${ref.error}`);
-  referrals.unshift(ref); form.reset();
+  referrals.unshift(ref); form.reset(); highlight(ref.id);
   // Clear anything that could hide the new row, then show it.
   $("#refQ").value = $("#refFilter").value = $("#refMonth").value = "";
   render();
@@ -693,7 +736,9 @@ function render() {
   $("#tabApps .count").textContent = jobs.length.toLocaleString();
   $("#tabRefs .count").textContent = referrals.length;
   $("#tabSaved .count").textContent = leads.length || "";
-  $("#tabInbox .count").textContent = gmailMatches.length || "";
+  const inboxCount = $("#tabInbox .count"), inboxWas = inboxCount.textContent;
+  inboxCount.textContent = gmailMatches.length || "";
+  if (inboxWas && inboxCount.textContent !== inboxWas) play(inboxCount, "bump");
   $("#tabInterviews .count").textContent = upcomingInterviews(jobs, ymd(new Date())).length || "";
   ({ applications: renderApplications, inbox: renderInbox, interviews: renderInterviews, saved: renderSaved, trash: renderTrash, referrals: renderReferrals, together: renderTogether })[view]();
 }
@@ -702,20 +747,21 @@ function render() {
 async function moveToTrash(kind, id, label) {
   const res = await api(`/api/${kind}/${id}`, { method: "DELETE" });
   if (res.error) return tell(res.error);
+  await leave(document.querySelectorAll(`.view:not([hidden]) [data-id="${id}"]`));
   await load();
   toast(`Moved ${label} to Trash.`, [["Undo", () => restoreFromTrash(kind, id)], ["View Trash", () => setView("trash")]]);
 }
 async function restoreFromTrash(kind, id) {
   const res = await api(`/api/trash/${kind}/${id}/restore`, { method: "POST" });
   if (res.error) return tell(res.error);
-  hideToast(); await load();
+  hideToast(); await load(); highlight(id);
 }
 let toastTimer;
 function toast(text, actions = []) {
   const t = $("#toast"); clearTimeout(toastTimer);
   t.innerHTML = `<span>${esc(text)}</span>` + actions.map(([label], i) => `<button type="button" class="link" data-i="${i}">${esc(label)}</button>`).join("");
   t.onclick = e => { const i = e.target.dataset.i; if (i !== undefined) actions[i][1](); };
-  t.hidden = false; toastTimer = setTimeout(hideToast, 8000);
+  t.hidden = false; play(t, "pop"); toastTimer = setTimeout(hideToast, 8000);
 }
 const hideToast = () => { $("#toast").hidden = true; };
 
@@ -737,12 +783,12 @@ async function renderTrash() {
 $("#view-trash").addEventListener("click", async e => {
   if (e.target.id === "trashEmpty") {
     if (!await ask("Delete everything in Trash for good? This can't be undone.", { ok: "Delete all", danger: true })) return;
-    await api("/api/trash", { method: "DELETE" }); return renderTrash();
+    await api("/api/trash", { method: "DELETE" }); await leave($("#view-trash").querySelectorAll("li[data-id]")); return renderTrash();
   }
   const li = e.target.closest("li[data-id]"); if (!li) return;
-  if (e.target.matches(".trRestore")) { await restoreFromTrash(li.dataset.kind, li.dataset.id); toast("Restored."); }
+  if (e.target.matches(".trRestore")) { await leave([li], "ok"); await restoreFromTrash(li.dataset.kind, li.dataset.id); toast("Restored."); }
   if (e.target.matches(".trForever") && await ask("Delete this for good? This can't be undone.", { ok: "Delete", danger: true })) {
-    await api(`/api/trash/${li.dataset.kind}/${li.dataset.id}`, { method: "DELETE" }); renderTrash();
+    await api(`/api/trash/${li.dataset.kind}/${li.dataset.id}`, { method: "DELETE" }); await leave([li]); renderTrash();
   }
 });
 document.addEventListener("click", e => { if (e.target.closest(".trashLink")) { e.preventDefault(); setView("trash"); scrollTo(0, 0); } });
@@ -774,7 +820,7 @@ $("#leadList").addEventListener("click", async e => {
 function replaceJob(job) {
   const all = [...jobs, ...leads].map(j => j.id === job.id ? job : j).sort((a, b) => b.id - a.id);
   leads = all.filter(isLead); jobs = all.filter(j => !isLead(j));
-  render();
+  render(); highlight(job.id);
 }
 
 async function addJob(form, saved = false) {
@@ -791,7 +837,7 @@ async function addJob(form, saved = false) {
   }
   $("#msg").textContent = job.error ? `Error: ${job.error}` : `${verb}: ${job.company} — ${job.title}`;
   if (job.error) return;
-  form.reset(); await load();
+  form.reset(); await load(); highlight(job.id);
   // Heads-up when you've applied to this company before.
   const prior = jobs.filter(j => j.id !== job.id && job.company && lc0(j.company).trim() === lc0(job.company).trim());
   if (prior.length && !job.duplicate && !saved) {
@@ -1196,6 +1242,12 @@ $("#detail").addEventListener("submit", async e => {
   const job = await api(req[0], { method: req[1], body: JSON.stringify(data) });
   if (job.error) return tell(job.error);
   replaceJob(job); openDetail(id);
+  // Show what changed: the details, the edited step, or the new step (the last one with its stage and date).
+  const added = f.dataset.act === "addev" && job.history.findLastIndex(h => h.stage === data.stage && h.on === data.on);
+  const target = f.dataset.act === "info" ? $("#detail form[data-act=info]")
+    : $(`#detail form[data-act=event][data-i="${added === false ? f.dataset.i : added}"]`)?.closest("li");
+  play(target, added === false ? "flash" : "rise");
+  if (added !== false) play(target, "flash");
 });
 $("#detail").addEventListener("click", async e => {
   const act = e.target.dataset.act;
@@ -1204,6 +1256,7 @@ $("#detail").addEventListener("click", async e => {
   const id = $("#detail").dataset.id;
   const job = await api(`/api/jobs/${id}/events/${e.target.dataset.i}`, { method: "DELETE" });
   if (job.error) return tell(job.error);
+  await leave([e.target.closest("li")]);
   replaceJob(job); openDetail(id);
 });
 

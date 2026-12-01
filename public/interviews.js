@@ -172,11 +172,12 @@ $("#prepAdd").addEventListener("submit", async e => {
   const note = await api("/api/prep", { method: "POST", body: JSON.stringify(data) });
   if (note.error) return tell(note.error);
   prepLib.push(note); e.target.reset(); renderPrepLib();
-  $(`#prepList [data-prep="${note.id}"]`).open = true;
+  const added = $(`#prepList [data-prep="${note.id}"]`); added.open = true; play(added, "rise");
 });
 $("#prepList").addEventListener("click", async e => {
   if (!e.target.matches(".prepDel") || !await ask("Delete this prep note?", { ok: "Delete", danger: true })) return;
   const id = e.target.closest("[data-prep]").dataset.prep;
   await api(`/api/prep/${id}`, { method: "DELETE" });
+  await leave([e.target.closest("[data-prep]")]);
   prepLib = prepLib.filter(n => n.id !== id); renderPrepLib();
 });
