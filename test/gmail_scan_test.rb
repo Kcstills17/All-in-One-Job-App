@@ -55,6 +55,15 @@ class GmailScanTest < Minitest::Test
     assert_nil GmailScan.match(email(from_name: "DentalXChange", from_address: "no-reply@us.greenhouse-mail.io"), apps)[:app]
   end
 
+  def test_names_one_letter_off_are_offered
+    apps = [{ id: 1, company: "Automatic", title: "SE", applied_on: Date.new(2026, 1, 1) },
+            { id: 2, company: "Twilo", title: "SE", applied_on: Date.new(2026, 1, 1) },
+            { id: 3, company: "MongoDB Careers", title: "SE", applied_on: Date.new(2026, 1, 1) }]
+    assert_equal [1], GmailScan.match(email(from_address: "jobs@automattic.com", subject: "Your application to work at Automattic"), apps)[:candidates].map { _1[:id] }
+    assert_equal [2], GmailScan.match(email(from_address: "no-reply@twilio.com", subject: "Twilio Update"), apps)[:candidates].map { _1[:id] }
+    assert_equal 3, GmailScan.match(email(from_address: "no-reply@mongodb.com"), apps)[:app][:id]
+  end
+
   def test_role_title_picks_between_applications_to_one_company
     m = GmailScan.match(email(from_name: "Cribl", subject: "Software Engineer, Streaming Integrations: an update"), APPS)
     assert_equal [2, :role], [m[:app][:id], m[:confidence]]

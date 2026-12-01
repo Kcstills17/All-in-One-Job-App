@@ -87,7 +87,7 @@ module GmailScan
   end
 
   # "Acme, Inc." -> "acme"; "Insight Global / CACI" -> "insight global caci"
-  def self.key(name) = name.to_s.downcase.gsub(/\b(inc|llc|ltd|corp|co|corporation|company|technologies|labs|ai|hq)\b\.?/, " ")
+  def self.key(name) = name.to_s.downcase.gsub(/\b(inc|llc|ltd|corp|co|corporation|company|technologies|labs|ai|hq|careers|jobs)\b\.?/, " ")
                                          .gsub(/[^a-z0-9]+/, " ").strip
 
   def self.ats_slug(url)
@@ -122,7 +122,10 @@ module GmailScan
       # A saved name can differ from the one the company signs with ("NIQ" vs "NielsenIQ"), so the
       # company in a job-site link (jobs.smartrecruiters.com/NielsenIQ/...) is offered as a likely
       # match. Only offered: a link pasted into the wrong application would otherwise misfile emails.
-      return { app: nil, candidates: eligible.select { (k = key(ats_slug(_1[:url]))).size > 2 && hit[k] } }
+      # Names one letter off ("Automatic", "Twilo", "Weight & Biases") are offered the same way.
+      grams = (1..3).flat_map { |n| strong.split.each_cons(n).map(&:join) }
+      near = ->(k) { (k = k.delete(" ")).size >= 5 && grams.any? { (_1.size - k.size).abs <= 1 && DidYouMean::Levenshtein.distance(_1, k) <= 1 } }
+      return { app: nil, candidates: eligible.select { (k = key(ats_slug(_1[:url]))).size > 2 && hit[k] || near[key(_1[:company])] } }
     end
     # The longest company name wins when one contains another ("Scale" vs "Scale AI").
     best = hits.map(&:last).max
