@@ -78,8 +78,9 @@ class ApiTest < Minitest::Test
     _, lead = api("POST", "/api/jobs", { url: "https://boards.example.com/j/7", saved: true })
     assert_equal [["Saved"], ""], [lead["history"].map { _1["stage"] }, lead["applied_on"]]
     assert_equal true, api("POST", "/api/jobs", { url: "https://boards.example.com/j/7" })[1]["duplicate"], "applying from the same link finds the lead"
-    _, job = api("PATCH", "/api/jobs/#{lead['id']}", { stage: "Applied", applied_on: "2026-11-25", on: "2026-11-25" })
-    assert_equal [%w[Saved Applied], "2026-11-25"], [job["history"].map { _1["stage"] }, job["applied_on"]]
+    today = Date.today.to_s # the lead is saved today, so applying today keeps Saved first
+    _, job = api("PATCH", "/api/jobs/#{lead['id']}", { stage: "Applied", applied_on: today, on: today })
+    assert_equal [%w[Saved Applied], today], [job["history"].map { _1["stage"] }, job["applied_on"]]
   end
 
   def test_interview_time_on_a_step
