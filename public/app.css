@@ -258,6 +258,10 @@
   .pill { display:inline-block; padding:1px 8px; border-radius:999px; font-size:12px; background:var(--soft); border:1px solid var(--line); }
   dialog { width:min(720px, calc(100vw - 32px)); max-height:calc(100vh - 48px); border:1px solid var(--line); border-radius:12px; background:var(--card); color:var(--text); padding:20px; }
   dialog::backdrop { background:rgb(0 0 0 / .45); }
+  #ask { width:min(420px, calc(100vw - 32px)); }
+  #ask p { margin:0 0 18px; font-size:15px; line-height:1.5; }
+  .ask-actions { justify-content:flex-end; gap:8px; }
+  button.danger { background:var(--bad); color:var(--card); }
   .timeline { list-style:none; margin:12px 0; padding:0 0 0 14px; border-left:2px solid var(--line); }
   .timeline li { position:relative; padding:0 0 14px 12px; }
   .timeline li::before { content:""; position:absolute; left:-21px; top:6px; width:12px; height:12px; border-radius:50%; background:var(--dot, var(--accent)); }

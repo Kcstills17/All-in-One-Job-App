@@ -189,14 +189,14 @@ function inboxItem(m) {
 async function inboxAct(action, ids) {
   const chosen = gmailMatches.filter(m => ids.includes(m.id));
   const ready = action === "dismiss" ? chosen : chosen.filter(jobFor);
-  if (!ready.length) return alert(chosen.length > 1 ? "Pick an application for the selected emails first." : "Pick the application this email is about first.");
+  if (!ready.length) return tell(chosen.length > 1 ? "Pick an application for the selected emails first." : "Pick the application this email is about first.");
   const skipped = chosen.length - ready.length;
-  if (ids.length > 1 && !confirm(`${action === "approve" ? "Add a step for" : "Dismiss"} ${ready.length} email${ready.length === 1 ? "" : "s"}?` +
-    (skipped ? ` ${skipped} without an application stay selected.` : ""))) return;
+  if (ids.length > 1 && !await ask(`${action === "approve" ? "Add a step for" : "Dismiss"} ${ready.length} email${ready.length === 1 ? "" : "s"}?` +
+    (skipped ? ` ${skipped} without an application stay selected.` : ""), { ok: `${action === "approve" ? "Approve" : "Dismiss"} ${ready.length}` })) return;
   document.querySelectorAll("#view-inbox button").forEach(b => b.disabled = true);
   const items = ready.map(m => ({ id: m.id, application_id: jobFor(m)?.id, stage: stageFor(m, jobFor(m)) }));
   const res = await api("/api/gmail/matches/bulk", { method: "POST", body: JSON.stringify({ action, items }) });
-  if (res.error) { renderInbox(); return alert(res.error); }
+  if (res.error) { renderInbox(); return tell(res.error); }
   const done = new Set(ready.map(m => m.id));
   gmailMatches = gmailMatches.filter(m => !done.has(m.id));
   done.forEach(id => { inboxSelected.delete(id); inboxPicks.delete(id); inboxStages.delete(id); });
@@ -230,11 +230,11 @@ $("#view-inbox").addEventListener("click", async e => {
   if (e.target.matches(".inCand")) choose(li, e.target.dataset.id);
   if (e.target.matches(".inCreate")) {
     const box = e.target.closest(".inAdd"), data = Object.fromEntries([...box.querySelectorAll("input")].map(i => [i.name, i.value.trim()]));
-    if (!data.company) return alert("Add a company name first.");
+    if (!data.company) return tell("Add a company name first.");
     e.target.disabled = true;
     const job = await api("/api/jobs", { method: "POST", body: JSON.stringify(data) });
     e.target.disabled = false;
-    if (job.error) return alert(job.error);
+    if (job.error) return tell(job.error);
     jobs.unshift(job); commonWords = null;
     choose(li, job.id);
   }
