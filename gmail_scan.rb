@@ -7,7 +7,7 @@ module GmailScan
   # 1. rejected: rejections often also say "thank you for applying", so they go first
   # 2. moving_on: clear invitations (schedule, interview, assessment)
   # 3. confirmation: "thanks for applying, we'll be in touch about next steps" is only a receipt (skipped)
-  # 4. maybe_moving_on: vague "next steps" wording, counted as moving on only in an email about a job
+  # 4. maybe_moving_on: vague "next steps" wording in an email about a job: context, not an invite
   RULES = {
     rejected: [
       "not moving forward", "not be moving forward", "won't be moving forward", "will not be moving forward",
@@ -42,15 +42,17 @@ module GmailScan
                    breezy.hr recruitee.com teamtailor.com jazzhr.com applytojob.com gem.com dover.com paradox.ai
                    linkedin.com indeed.com ycombinator.com workatastartup.com gmail.com outlook.com].freeze
 
-  # The category and the sentence that decided it, or nil for emails that aren't about an application.
+  # The category (:rejected, :moving_on, :confirmation, :context) and the sentence that decided it,
+  # or nil for emails with no job wording.
   def self.classify(email)
     text = "#{email[:subject]}. #{email[:text]}".gsub(/\s+/, " ")
-    down = text.downcase
+    # A reply's subject repeats the first email's ("Re: Schedule an interview"), so only its own text counts.
+    down = (email[:subject].to_s.match?(/\A\s*re\s*:/i) ? email[:text].to_s : text).downcase
     RULES.each do |group, phrases|
       phrase = phrases.find { down.include?(_1) } or next
       next if group == :maybe_moving_on && !text.match?(JOB_WORDS)
       body = email[:text].to_s.gsub(/\s+/, " ")
-      return { category: group == :maybe_moving_on ? :moving_on : group, phrase: phrase,
+      return { category: group == :maybe_moving_on ? :context : group, phrase: phrase,
                sentence: sentence_with(body.downcase.include?(phrase) ? body : text, phrase) }
     end
     nil
