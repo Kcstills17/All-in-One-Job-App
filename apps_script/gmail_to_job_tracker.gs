@@ -1,6 +1,7 @@
 // Job Tracker Gmail script. Runs in your own Google account (script.google.com), searches your Gmail for
-// likely job emails, and sends them to your Job Tracker, which sorts them into suggestions for you to
-// review. The tracker keeps only the sender, subject and the deciding sentence, never the email itself.
+// likely job emails, and sends them to your Job Tracker. Rejections and interview invites become
+// suggestions for you to review; other emails about a role are filed under it. The tracker keeps only the
+// sender, subject and one sentence (or the first lines of a reply), never the email itself.
 //
 // Install it in the Google account where your job emails arrive; it can differ from your tracker login.
 // Setup: set APP_URL and TOKEN below (the token comes from the tracker's Account page), save, then run
@@ -63,7 +64,7 @@ function sync() {
       const from = (m.getFrom().match(/<([^>]+)>/) || [, m.getFrom()])[1].toLowerCase().trim();
       if (m.getDate() < sinceDate) return seen.older++;
       if (me.has(from)) return seen.mine++;
-      emails.push({ id: m.getId(), from: m.getFrom(), subject: m.getSubject(), date: m.getDate().toISOString(),
+      emails.push({ id: m.getId(), thread: t.getId(), from: m.getFrom(), subject: m.getSubject(), date: m.getDate().toISOString(),
                     body: m.getPlainBody().slice(0, BODY) });
     }));
     for (let i = 0; i < emails.length; i += BATCH) send(emails.slice(i, i + BATCH));

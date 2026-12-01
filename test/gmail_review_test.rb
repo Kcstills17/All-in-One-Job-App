@@ -125,4 +125,16 @@ class GmailReviewTest < Minitest::Test
     assert_equal 422, api("POST", "/api/gmail/matches/#{@loose.id}/approve", { application_id: @theirs.id }).first, "can't point at their application"
     assert_equal ["Applied"], @theirs.refresh.history.map(&:stage)
   end
+
+  def test_a_jobs_emails_leave_out_dismissed_and_other_accounts
+    filed = suggestion(@acme, "context", "Thanks for applying!").tap { _1.update(status: "filed") }
+    suggestion(@acme, "rejected", "Not you.").update(status: "dismissed")
+    log_in("me@example.com")
+    st, list = api("GET", "/api/jobs/#{@acme.id}/emails")
+    assert_equal 200, st
+    assert_equal [@rej.id.to_s, filed.id.to_s].sort, list.map { _1["id"] }.sort
+    refute_includes api("GET", "/api/gmail/matches")[1].map { _1["id"] }, filed.id.to_s, "filed emails stay out of the Inbox"
+    log_in("other@example.com")
+    assert_equal 404, api("GET", "/api/jobs/#{@acme.id}/emails").first
+  end
 end

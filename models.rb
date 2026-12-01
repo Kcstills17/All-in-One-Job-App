@@ -119,11 +119,12 @@ class GmailToken < Sequel::Model
   def self.digest(token) = OpenSSL::Digest::SHA256.hexdigest(token.to_s)
 end
 
-# One suggestion from one email, waiting for review. The email body is never stored.
+# One job email: a suggestion waiting for review, or (status "filed") context kept on its role.
+# The email body is never stored.
 class EmailMatch < Sequel::Model
-  def self.encrypted = %i[msg_key sender subject sentence]
+  def self.encrypted = %i[msg_key thread_key sender subject sentence]
   plugin :column_encryption do |enc|
-    enc.column :msg_key, searchable: true, format: Encrypted::TEXT
+    %i[msg_key thread_key].each { enc.column _1, searchable: true, format: Encrypted::TEXT }
     %i[sender subject sentence].each { enc.column _1, format: Encrypted::TEXT }
   end
   include Encrypted

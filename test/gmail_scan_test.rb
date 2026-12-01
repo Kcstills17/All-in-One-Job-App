@@ -77,6 +77,12 @@ class GmailRealWorldTest < Minitest::Test
     assert_equal :moving_on, cat(subject: "Checking your availability for a phone interview", text: "")
   end
 
+  def test_vague_next_steps_and_reply_subjects_arent_invites
+    assert_equal :context, cat(subject: "Your application", text: "We'll share next steps soon.")
+    assert_nil cat(subject: "Re: Schedule an interview", text: "Tuesday works, thanks!")
+    assert_equal :moving_on, cat(subject: "Re: Acme role", text: "Could we schedule a call this week?")
+  end
+
   def test_next_steps_outside_a_job_email_is_ignored
     assert_nil cat(subject: "Swappa Listing (LALP58577)", text: "*Next steps:* 1. Ship your phone.")
     assert_nil cat(subject: "Earn rewards and affiliate credit", text: "Useful next steps: short paths, clear wins.")
