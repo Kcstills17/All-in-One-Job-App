@@ -12,11 +12,16 @@ module GmailIngest
   MAX_TEXT = 20_000     # characters of body read per email
 
   # emails: [{ "id", "from", "subject", "date", "body" }]. Returns counts for the script's log.
+  # What GmailScan.match picks from: an account's applications, minus ones only saved for later.
+  def self.apps(account_id)
+    Application.where(account_id: account_id, deleted_at: nil).eager(:events).all
+               .reject { _1.history.last&.stage == "Saved" }
+               .map { { id: _1.id, company: _1.company, title: _1.title, url: _1.url, applied_on: _1.applied_on } }
+  end
+
   def self.run(account_id, emails, mailbox: nil)
     raise ArgumentError, "send at most #{MAX_EMAILS} emails at a time" if emails.size > MAX_EMAILS
-    apps = Application.where(account_id: account_id, deleted_at: nil).eager(:events).all
-                      .reject { _1.history.last&.stage == "Saved" }
-                      .map { { id: _1.id, company: _1.company, title: _1.title, url: _1.url, applied_on: _1.applied_on } }
+    apps = self.apps(account_id)
     mine = EmailMatch.where(account_id: account_id)
     counts = Hash.new(0)
     emails.each do |raw|

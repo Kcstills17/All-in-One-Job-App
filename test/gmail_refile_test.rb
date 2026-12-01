@@ -32,4 +32,18 @@ class GmailRefileTest < Minitest::Test
     assert_equal [%w[moving_on pending], %w[context filed], %w[context dismissed], %w[rejected pending], %w[rejected pending]],
                  [real, maybe, loose, filled, rejection].map { [_1.refresh.category, _1.status] }
   end
+
+  def test_rematch_uses_only_the_accounts_own_applications
+    other = DB[:accounts].insert(email: "other@example.com", status_id: 2)
+    Application.create(account_id: other, company: "Hinge Health", applied_on: Date.new(2026, 1, 1))
+    niq = Application.create(account_id: @me, company: "NIQ", url: "https://jobs.smartrecruiters.com/NielsenIQ/1", applied_on: Date.new(2026, 1, 1))
+    acme, nielsen, hinge = ["Acme Hiring Team · no-reply@ashbyhq.com", "NielsenIQ Hiring Team · notifications@smartrecruiters.com",
+                            "Hinge Health Hiring Team · no-reply@ashbyhq.com"].map do |sender|
+      suggestion("Unfortunately we went another way.", job: nil, category: "rejected").tap { _1.update(sender:) }
+    end
+    capture_io { Rake::Task["gmail:rematch"].invoke }
+    assert_equal [@job.id, nil, nil], [acme, nielsen, hinge].map { _1.refresh.application_id }
+    assert_equal [niq.id.to_s], nielsen.candidates.split(",")
+    assert_equal "", hinge.candidates, "another account's application is never offered"
+  end
 end
