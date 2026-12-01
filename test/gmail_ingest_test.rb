@@ -72,8 +72,8 @@ class GmailIngestTest < Minitest::Test
   def test_other_emails_about_a_role_are_filed_under_it_and_replies_follow_their_thread
     quoted = "Are you open to relocating?\n\nOn Tue, Mar 10, 2026 at 9:00 AM Acme <talent@acme.com>\nwrote:\n> We'd like to schedule a call."
     st, counts = ingest([
-      mail("r1", from: "Acme Talent <talent@acme.com>", subject: "Thanks for applying to Acme", body: "We've received your application.").merge(thread: "t1"),
-      mail("r2", from: "Sam <sam.recruits@gmail.com>", subject: "Quick question", body: quoted).merge(thread: "t1"),
+      mail("r1", from: "Acme Talent <talent@acme.com>", subject: "Thanks for applying to Acme", body: "We've received your application.").merge(thread: "thread-18c2f4ab"),
+      mail("r2", from: "Sam <sam.recruits@gmail.com>", subject: "Quick question", body: quoted).merge(thread: "thread-18c2f4ab"),
       mail("r3", from: "Acme Talent <talent@acme.com>", subject: "Re: Schedule an interview", body: "Tuesday works, thanks!"),
       mail("r4", from: "Sam <sam.recruits@gmail.com>", subject: "Quick question", body: quoted).merge(thread: "t9")
     ])
@@ -82,7 +82,7 @@ class GmailIngestTest < Minitest::Test
     filed = EmailMatch.where(application_id: @acme.id).all
     assert_equal [["context", "filed"]], filed.map { [_1.category, _1.status] }.uniq
     assert_equal "Are you open to relocating?", filed.find { _1.msg_key == "r2" }.sentence, "the quoted part is cut"
-    refute_includes DB[:email_matches].all.map(&:values).flatten.join, "t1", "thread ids are encrypted"
+    refute_includes DB[:email_matches].all.map(&:values).flatten.join, "thread-18c2f4ab", "thread ids are encrypted"
   end
 
   def test_the_script_says_which_mailbox_it_reads
