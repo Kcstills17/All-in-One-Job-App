@@ -110,7 +110,7 @@ const pickButtons = (list, picked) => list.map(c => `<button type="button" class
 // Inbox state that survives re-rendering: applications picked by hand, stages changed by hand, the
 // selection for bulk actions, and the category filter.
 const inboxPicks = new Map(), inboxStages = new Map(), inboxSelected = new Set();
-let inboxShow = "all";
+let inboxShow = "all", inboxMatch = "all";
 const matchedJob = m => jobs.find(j => j.id === m.application_id);
 const jobFor = m => jobs.find(j => j.id === inboxPicks.get(m.id)) || matchedJob(m);
 const stageFor = (m, job) => inboxStages.get(m.id) || (job ? suggestedStage(m, job) : (m.category === "rejected" ? "Rejected" : "Recruiter Screen"));
@@ -126,14 +126,17 @@ function renderInbox() {
   $("#inboxShow").innerHTML = [["all", "All"], ["rejected", "Rejections"], ["moving_on", "Next steps"]]
     .map(([v, label]) => `<option value="${v}" ${v === inboxShow ? "selected" : ""}>${label} (${n(v)})</option>`).join("");
   const shown = all.filter(m => inboxShow === "all" || m.category === inboxShow);
-  $("#inboxGroups").innerHTML = INBOX_GROUPS.map(([key, label, hint]) => {
-    const items = shown.filter(m => !!matchedJob(m) === (key === "matched"));
+  const inGroup = key => shown.filter(m => !!matchedJob(m) === (key === "matched"));
+  $("#inboxMatch").innerHTML = [["all", "All"], ["matched", "Matched"], ["unmatched", "Needs a match"]]
+    .map(([v, label]) => `<option value="${v}" ${v === inboxMatch ? "selected" : ""}>${label} (${v === "all" ? shown.length : inGroup(v).length})</option>`).join("");
+  $("#inboxGroups").innerHTML = INBOX_GROUPS.filter(([key]) => inboxMatch === "all" || key === inboxMatch).map(([key, label, hint]) => {
+    const items = inGroup(key);
     if (!items.length) return "";
     return `<section class="inbox-group" data-group="${key}">
       <label class="inbox-group-head"><input type="checkbox" class="inSelAll" aria-label="Select every email in ${label}"><h3>${label} (${items.length})</h3></label>
       <p class="sub" style="margin:0">${hint}</p>
       <ul class="inbox-list">${items.map(inboxItem).join("")}</ul></section>`;
-  }).join("");
+  }).join("") || `<p class="sub">Nothing matches these filters.</p>`;
   updateBulk();
 }
 
@@ -202,6 +205,7 @@ async function inboxAct(action, ids) {
 }
 
 $("#inboxShow").addEventListener("change", e => { inboxShow = e.target.value; renderInbox(); });
+$("#inboxMatch").addEventListener("change", e => { inboxMatch = e.target.value; renderInbox(); });
 $("#inboxBulkApprove").addEventListener("click", () => inboxAct("approve", [...inboxSelected]));
 $("#inboxBulkDismiss").addEventListener("click", () => inboxAct("dismiss", [...inboxSelected]));
 $("#inboxSelClear").addEventListener("click", () => { inboxSelected.clear(); renderInbox(); });
