@@ -259,7 +259,9 @@
     <p class="sub" style="margin:0 0 10px">Rejections and interview invites found in your Gmail. Approve to add the step to the application, dated from the email. Nothing changes until you do.</p>
     <p class="sub" id="inboxEmpty">All caught up. New emails show up here after the Gmail script's next hourly check (set it up on the <a href="/account">Account</a> page).</p>
     <div class="row inbox-tools" id="inboxTools" hidden>
-      <label class="sub" style="margin:0">Show <select id="inboxShow" aria-label="Show"></select></label>
+      <span class="row" style="gap:10px">
+        <label class="sub" style="margin:0">Show <select id="inboxShow" aria-label="Show"></select></label>
+        <label class="sub" style="margin:0">Application <select id="inboxMatch" aria-label="Application"></select></label></span>
       <span class="row inbox-bulk"><span class="sub" style="margin:0" id="inboxSelCount"></span>
         <button type="button" id="inboxBulkApprove" hidden>Approve selected</button>
         <button type="button" class="ghost" id="inboxBulkDismiss" hidden>Dismiss selected</button>
