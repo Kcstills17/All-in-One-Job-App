@@ -36,6 +36,19 @@ module GmailScan
     ],
     maybe_moving_on: ["next steps", "next step in", "advance to the next"]
   }.freeze
+  # Invite wording that isn't an invitation: a receipt's "if your application is a fit, we'll reach out to
+  # schedule a call", "you will receive an email to schedule an interview", "follow us on LinkedIn", or
+  # "the next step in your career". Checked on the sentence holding the phrase. "Let me know if you are
+  # available" stays an invitation.
+  NOT_AN_INVITE = Regexp.union(
+    /\bif (you are|you're) (among|selected|chosen|shortlisted|qualified|a (good |strong )?(fit|match))/,
+    /\bif your (application|profile|background|experience|skills|qualifications|resume)/,
+    /\bif (it's|its|it is|there's|there is|this is) a (good |strong |great )?(fit|match)/,
+    /\bif (selected|chosen|shortlisted|qualified|we (decide|feel|think|determine|move))/,
+    /\bshould (you|your \w+) (be|move|progress|advance|match)/, /\bonce (we|our team) (review|have reviewed)/,
+    /\b(we|our team|someone|a recruiter|one of our \w+) (will|may|would) (reach out|contact you|be in touch|get back|follow up)/,
+    /\byou (will|may|would) (receive|hear|be contacted)/,
+    /follow us|linkedin|newsletter|talent (community|network|pool)|job alert|your career/)
   JOB_WORDS = /\b(application|applied|applying|interview|candidate|position|role|resume|hiring|recruit)/i
 
   # Mail from these hosts is sent on a company's behalf, so their domain says nothing about the company.
@@ -50,13 +63,17 @@ module GmailScan
     text = "#{email[:subject]}. #{email[:text]}".gsub(/\s+/, " ")
     # A reply's subject repeats the first email's ("Re: Schedule an interview"), so only its own text counts.
     down = (email[:subject].to_s.match?(/\A\s*re\s*:/i) ? email[:text].to_s : text).downcase
+    body = email[:text].to_s.gsub(/\s+/, " ")
     RULES.each do |group, phrases|
-      found = phrases.find { _1.is_a?(Regexp) ? down.match?(_1) : down.include?(_1) } or next
-      phrase = found.is_a?(Regexp) ? down[found] : found
       next if group == :maybe_moving_on && !text.match?(JOB_WORDS)
-      body = email[:text].to_s.gsub(/\s+/, " ")
-      return { category: group == :maybe_moving_on ? :context : group, phrase: phrase,
-               sentence: sentence_with(body.downcase.include?(phrase) ? body : text, phrase) }
+      invite = %i[moving_on maybe_moving_on].include?(group)
+      # The first phrase whose sentence holds up: invites can't be a maybe, a promise or about LinkedIn.
+      phrase, sentence = phrases.lazy.filter_map do |rule|
+        phrase = rule.is_a?(Regexp) ? down[rule] : (rule if down.include?(rule))
+        sentence = phrase && sentence_with(body.downcase.include?(phrase) ? body : text, phrase)
+        [phrase, sentence] if sentence && !(invite && sentence.downcase.match?(NOT_AN_INVITE))
+      end.first
+      return { category: group == :maybe_moving_on ? :context : group, phrase:, sentence: } if phrase
     end
     nil
   end
