@@ -123,7 +123,9 @@ module GmailScan
       # company in a job-site link (jobs.smartrecruiters.com/NielsenIQ/...) is offered as a likely
       # match. Only offered: a link pasted into the wrong application would otherwise misfile emails.
       # Names one letter off ("Automatic", "Twilo", "Weight & Biases") are offered the same way.
-      grams = (1..3).flat_map { |n| strong.split.each_cons(n).map(&:join) }
+      # Only the sender is compared: subjects are full of words a letter off a company ("interest").
+      sender = key(email[:from_name]).split - %w[reply noreply hiring talent recruiting team]
+      grams = (1..3).flat_map { |n| sender.each_cons(n).map(&:join) } + [domain_word, local]
       near = ->(k) { (k = k.delete(" ")).size >= 5 && grams.any? { (_1.size - k.size).abs <= 1 && DidYouMean::Levenshtein.distance(_1, k) <= 1 } }
       return { app: nil, candidates: eligible.select { (k = key(ats_slug(_1[:url]))).size > 2 && hit[k] || near[key(_1[:company])] } }
     end
