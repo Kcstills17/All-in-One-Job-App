@@ -72,18 +72,22 @@ module Api
       matches = EmailMatch.where(account_id: account_id, status: "pending")
       mailbox = GmailToken[account_id]&.mailbox
       r.get("matches") { matches.order(Sequel.desc(:email_on), Sequel.desc(:id)).all.map { _1.to_api(mailbox) } }
-      r.post "matches/approve-all" do
-        category = r.POST["category"].to_s
-        raise Invalid, "unknown category" unless %w[rejected moving_on].include?(category)
-        approved = 0
+      # Many at once: { action: "approve" | "dismiss", items: [{ id, application_id?, stage? }] }.
+      # All or nothing, so a bad item leaves every email in the Inbox.
+      r.post "matches/bulk" do
+        action, items = r.POST.values_at("action", "items")
+        raise Invalid, "unknown action" unless %w[approve dismiss].include?(action)
+        raise Invalid, "send 1 to 500 emails" unless items.is_a?(Array) && items.size.between?(1, 500) && items.all?(Hash)
         DB.transaction do
-          matches.where(category: category).exclude(application_id: nil).all.each do |m|
-            job = apps.first(id: m.application_id) or next
-            approve_match(m, job, nil)
-            approved += 1
+          items.each do |item|
+            match = matches.first(id: item["id"].to_i) or raise Invalid, "An email was already handled; reload the Inbox"
+            next match.update(status: "dismissed") if action == "dismiss"
+            job_id = item["application_id"].to_s.empty? ? match.application_id : item["application_id"].to_i
+            job = (job_id && apps.first(id: job_id)) or raise Invalid, "Pick an application for every email you approve"
+            approve_match(match, job, item["stage"])
           end
         end
-        { approved: approved }
+        { done: items.size }
       end
       r.on "matches", Integer do |id|
         match = matches.first(id: id) or not_found(r)

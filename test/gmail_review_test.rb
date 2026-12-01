@@ -72,15 +72,29 @@ class GmailReviewTest < Minitest::Test
     assert_equal %w[approved approved approved], EmailMatch.order(:id).select_map(:status)
   end
 
-  def test_dismiss_and_approve_all
+  def test_bulk_approve_and_dismiss
     log_in("me@example.com")
-    api("POST", "/api/gmail/matches/#{@mov.id}/dismiss")
-    _, res = api("POST", "/api/gmail/matches/approve-all", { category: "rejected" })
-    assert_equal 1, res["approved"], "only matched ones"
+    _, res = api("POST", "/api/gmail/matches/bulk", { action: "approve", items: [{ id: @rej.id }, { id: @loose.id, application_id: @gone.id, stage: "Ghosted" }] })
+    assert_equal 2, res["done"]
     assert_equal "Rejected", @acme.refresh.history.last.stage
+    assert_equal "Ghosted", @gone.refresh.history.last.stage, "a picked application and stage"
+    assert_equal 200, api("POST", "/api/gmail/matches/bulk", { action: "dismiss", items: [{ id: @mov.id }] }).first
     assert_equal "Recruiter Screen", @beta.refresh.history.last.stage, "dismissed: unchanged"
-    assert_equal [@loose.id.to_s], api("GET", "/api/gmail/matches")[1].map { _1["id"] }
-    assert_equal 422, api("POST", "/api/gmail/matches/approve-all", { category: "spam" }).first
+    assert_empty api("GET", "/api/gmail/matches")[1]
+  end
+
+  def test_bulk_is_all_or_nothing_and_checks_its_input
+    log_in("me@example.com")
+    loose_unpicked = { id: @loose.id }
+    assert_equal 422, api("POST", "/api/gmail/matches/bulk", { action: "approve", items: [{ id: @rej.id }, loose_unpicked] }).first
+    assert_equal "Applied", @acme.refresh.history.last.stage, "rolled back"
+    assert_equal 3, api("GET", "/api/gmail/matches")[1].size
+    assert_equal 422, api("POST", "/api/gmail/matches/bulk", { action: "delete", items: [{ id: @rej.id }] }).first
+    assert_equal 422, api("POST", "/api/gmail/matches/bulk", { action: "dismiss", items: [] }).first
+    assert_equal 422, api("POST", "/api/gmail/matches/bulk", { action: "approve", items: [{ id: @rej.id, application_id: @theirs.id }] }).first, "not their application"
+    log_in("other@example.com")
+    assert_equal 422, api("POST", "/api/gmail/matches/bulk", { action: "dismiss", items: [{ id: @rej.id }] }).first, "not your email"
+    assert_equal "pending", @rej.refresh.status
   end
 
   def test_moving_on_after_a_rejection_suggests_the_next_real_stage
