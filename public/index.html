@@ -62,24 +62,6 @@
   <p id="loadErr" role="alert" hidden style="color:var(--bad);margin:0 0 12px"><b>Couldn't load your referrals, but your data isn't lost.</b> Refresh the page. If it keeps happening, log out and back in.</p>
 
   <div class="view" id="view-applications">
-  <section class="card">
-    <div class="row spread" style="margin-bottom:12px">
-      <h2><span class="tile" aria-hidden="true"><svg class="ic"><use href="#i-pulse"/></svg></span>Activity</h2>
-      <div class="row">
-        <label class="switch"><input type="checkbox" id="goalsOn" role="switch"><span></span> Goals</label>
-        <button class="ghost" id="editGoals" type="button">Edit goals</button>
-      </div>
-    </div>
-    <form id="goalForm" class="row" hidden style="margin-bottom:12px">
-      <label>Per weekday<input type="number" min="0" name="day" style="width:90px"></label>
-      <label>Per week<input type="number" min="0" name="week" style="width:90px"></label>
-      <label>Per month<input type="number" min="0" name="month" style="width:90px"></label>
-      <button style="align-self:end">Save</button>
-      <button type="button" class="ghost" id="cancelGoals" style="align-self:end">Cancel</button>
-    </form>
-    <div class="goals" id="goals"></div>
-  </section>
-
   <p class="sub">Paste a job link and the details fill in. Works with Greenhouse, Ashby, Lever, Workable, Rippling, SmartRecruiters, Recruitee, Breezy, Jobright, LinkedIn, Y Combinator and most company career pages; Workday fills in what's in the link.</p>
 
   <section class="card">
@@ -102,6 +84,24 @@
     <h2 style="margin-bottom:4px"><span class="tile" aria-hidden="true"><svg class="ic"><use href="#i-calendar"/></svg></span>Upcoming interviews</h2>
     <p class="sub" style="margin:0 0 6px">Interview steps dated today or later. Set a date and time on a step in the job's timeline.</p>
     <ul class="fu-list" id="upList"></ul>
+  </section>
+
+  <section class="card">
+    <div class="row spread" style="margin-bottom:12px">
+      <h2><span class="tile" aria-hidden="true"><svg class="ic"><use href="#i-pulse"/></svg></span>Activity</h2>
+      <div class="row">
+        <label class="switch"><input type="checkbox" id="goalsOn" role="switch"><span></span> Goals</label>
+        <button class="ghost" id="editGoals" type="button">Edit goals</button>
+      </div>
+    </div>
+    <form id="goalForm" class="row" hidden style="margin-bottom:12px">
+      <label>Per weekday<input type="number" min="0" name="day" style="width:90px"></label>
+      <label>Per week<input type="number" min="0" name="week" style="width:90px"></label>
+      <label>Per month<input type="number" min="0" name="month" style="width:90px"></label>
+      <button style="align-self:end">Save</button>
+      <button type="button" class="ghost" id="cancelGoals" style="align-self:end">Cancel</button>
+    </form>
+    <div class="goals" id="goals"></div>
   </section>
 
   <section class="card" id="followups" hidden>
