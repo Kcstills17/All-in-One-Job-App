@@ -112,7 +112,7 @@ module Api
       end
       r.is Integer do |id|
         resume = resumes.first(id: id) or not_found(r)
-        r.patch { resume.update(resume_fields(r.POST)).to_api }
+        r.patch { resume.tap { _1.update(resume_fields(r.POST)) }.to_api }
         r.delete { resume.destroy; { ok: true } } # its applications go back to "by date"
       end
     end
@@ -151,7 +151,7 @@ module Api
       end
       r.is Integer do |id|
         note = notes.first(id: id, kind: "note") or not_found(r)
-        r.patch { note.update(prep_fields(r.POST)).to_api }
+        r.patch { note.tap { _1.update(prep_fields(r.POST)) }.to_api }
         r.delete { note.destroy; { ok: true } }
       end
     end
@@ -171,7 +171,7 @@ module Api
       end
       r.on %w[jobs referrals], Integer do |kind, id|
         row = trashed[kind].first(id: id) or not_found(r)
-        r.is("restore") { r.post { row.update(deleted_at: nil).to_api } }
+        r.is("restore") { r.post { row.tap { _1.update(deleted_at: nil) }.to_api } }
         r.is { r.delete { row.destroy; { ok: true } } }
       end
     end
@@ -186,7 +186,7 @@ module Api
         r.patch do
           fields = referral_fields(r.POST)
           raise Invalid, "Referrer name is required" if fields.key?(:name) && fields[:name].empty?
-          ref.update(fields).to_api
+          ref.tap { _1.update(fields) }.to_api
         end
         r.delete { ref.update(deleted_at: Time.now); { ok: true } } # to Trash
       end
