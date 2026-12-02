@@ -200,7 +200,7 @@ class App < Roda
       r.post do
         if r.params["applied_id"] # "I applied" on a saved lead
           lead = apps.first(id: r.params["applied_id"].to_i) or raise Api::Invalid, "That saved job wasn't found."
-          @saved = update_job(lead, "stage" => "Applied", "applied_on" => Date.today.to_s)
+          @saved = update_job(lead, "stage" => "Applied", "applied_on" => today.to_s)
           next view("add")
         end
         job = add_job(apps, account_id, r.params)

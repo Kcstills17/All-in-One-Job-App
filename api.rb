@@ -22,7 +22,7 @@ module Api
     # Download your data. Plain GETs are fine: a page on another site can start the download, but the
     # browser saves it for you and that site never gets to read it.
     r.on "export" do
-      stamp = Date.today.iso8601
+      stamp = today.iso8601
       download = ->(name, type) do
         response["content-type"] = type
         response["content-disposition"] = %(attachment; filename="job-tracker-#{name}-#{stamp}.#{type[/json|csv/]}")
@@ -225,6 +225,12 @@ module Api
     [Application, Referral].each { _1.where(account_id: account_id) { deleted_at < cutoff }.delete }
   end
 
+  # Today where the user is: browsers send their UTC offset (minutes behind UTC) in a cookie.
+  def today
+    offset = request.cookies["tz_offset"].to_s
+    offset.match?(/\A-?\d{1,4}\z/) && offset.to_i.abs <= 840 ? (Time.now.utc - offset.to_i * 60).to_date : Date.today
+  end
+
   def not_found(r) = r.halt([404, { "content-type" => "application/json" }, ['{"error":"Not found"}']])
 
   # saved=1 keeps it as a lead ("Saved" stage, no applied date) until you apply.
@@ -244,11 +250,11 @@ module Api
       pay: text(params["pay"]) || info[:pay].to_s,
       # Keep a posting's location text if it didn't map to the list (e.g. "Eastern Time zone").
       notes: [params["notes"].to_s, (posting_loc_note(info[:location]) if no_location)].compact.reject(&:empty?).join("\n"),
-      applied_on: saved ? nil : date!(params["applied_on"]) || Date.today
+      applied_on: saved ? nil : date!(params["applied_on"]) || today
     )
     DB.transaction do
       job.save
-      job.add_event(stage: saved ? "Saved" : "Applied", on: saved ? date!(params["on"]) || Date.today : job.applied_on, note: "")
+      job.add_event(stage: saved ? "Saved" : "Applied", on: saved ? date!(params["on"]) || today : job.applied_on, note: "")
     end
     job.to_api
   end
@@ -273,7 +279,7 @@ module Api
 
   def event_attrs(params)
     raise Invalid, "unknown stage #{params['stage']}" unless STAGES.include?(params["stage"])
-    { stage: params["stage"], on: date!(params["on"]) || Date.today, at: time!(params["at"]), note: params["note"].to_s,
+    { stage: params["stage"], on: date!(params["on"]) || today, at: time!(params["at"]), note: params["note"].to_s,
       checked: lines(params["checked"]).join("\n") }
   end
 
@@ -303,7 +309,7 @@ module Api
       fields[:company] = company.to_s if blank.include?(:company)
       fields[:role] = role.to_s if blank.include?(:role)
     end
-    Referral.create(account_id: account_id, status: REF_STATUSES.first, added_on: Date.today, **fields).to_api
+    Referral.create(account_id: account_id, status: REF_STATUSES.first, added_on: today, **fields).to_api
   end
 
   # ponytail: for sites without auto-fill, guess from the domain and page title. Only a plain domain names
@@ -347,7 +353,7 @@ module Api
     stage = stage.to_s.empty? ? suggested_stage(match, job) : stage
     raise Invalid, "unknown stage #{stage}" unless STAGES.include?(stage)
     unless job.history.last&.stage == stage
-      job.add_event(stage: stage, on: match.email_on || Date.today, note: "From Gmail: #{match.sentence}")
+      job.add_event(stage: stage, on: match.email_on || today, note: "From Gmail: #{match.sentence}")
     end
     match.update(status: "approved", application_id: job.id)
   end
@@ -355,7 +361,7 @@ module Api
   def resume_fields(params, required: false)
     out = %w[name url notes].filter_map { |k| [k.to_sym, params[k].to_s.strip] if params.key?(k) }.to_h
     out[:url] = link!(out[:url]) if out.key?(:url)
-    out[:started_on] = date!(params["started_on"]) || Date.today if required || params.key?("started_on")
+    out[:started_on] = date!(params["started_on"]) || today if required || params.key?("started_on")
     raise Invalid, "A resume version needs a name" if (required || out.key?(:name)) && out[:name].to_s.empty?
     out
   end
