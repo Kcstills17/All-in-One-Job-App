@@ -5,7 +5,8 @@
 //
 // Install it in the Google account where your job emails arrive; it can differ from your tracker login.
 // Setup: set APP_URL and TOKEN below (the token comes from the tracker's Account page), save, then run
-// `setup` once and allow access when Google asks. To stop: Disconnect on the Account page, or delete
+// `setup` once and allow access when Google asks. To read all your mail again from START, run
+// `fullScan`. To stop: Disconnect on the Account page, or delete
 // this project.
 
 const APP_URL = "https://YOUR-APP.onrender.com"; // your tracker's address, no trailing slash
@@ -23,13 +24,20 @@ const PAGE = 50;       // threads per search
 const BATCH = 100;     // emails per request (the tracker's limit)
 const BODY = 20000;    // characters of each email's text to send
 
-// Run once: checks every hour from now on, and does the first scan right away. Running it again starts
-// over with a full scan from START (the tracker ignores emails it already has).
+// Run once: checks every hour from now on and scans right away. The first time, that scan goes back to
+// START; after that (say, when you paste in a new version and run this again) it carries on from the
+// last scan, so mail already sent isn't read again.
 function setup() {
-  PropertiesService.getScriptProperties().deleteAllProperties();
   ScriptApp.getProjectTriggers().forEach(t => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger("sync").timeBased().everyHours(1).create();
   sync();
+}
+
+// Run to read everything again from START, e.g. after changing START or ONLY_TO. The tracker ignores
+// emails it already has, so only ones it missed get added. Long mailboxes take a few hourly runs.
+function fullScan() {
+  PropertiesService.getScriptProperties().deleteAllProperties();
+  setup();
 }
 
 // Sends new job emails. The first scan can take a few runs (a run stops before Google's 6-minute limit

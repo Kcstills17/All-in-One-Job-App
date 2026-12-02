@@ -10,7 +10,7 @@
     <li>Open <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com</a> while signed in to the Google account where your job emails arrive (it can differ from your login here).</li>
     <li>Replace the code with <a href="https://github.com/Kcstills17/All-in-One-Job-App/blob/main/apps_script/gmail_to_job_tracker.gs" target="_blank" rel="noopener">this script</a>.</li>
     <li>In it, set <code>APP_URL</code> to <code><%= rodauth.base_url %></code> and <code>TOKEN</code> to the token above, then save.</li>
-    <li>Run <code>setup</code> once and allow access when Google asks. It scans your mail since your first application, then checks every hour.</li>
+    <li>Run <code>setup</code> once and allow access when Google asks. It scans your mail since your first application, then checks every hour for new mail. Running it again (say, after pasting in a new version) carries on from the last scan; to read everything again, run <code>fullScan</code>.</li>
   </ol>
 <% elsif connection %>
   <p style="margin:0 0 8px">Connected<%= " to #{connection.mailbox}" if connection.mailbox %><%= connection.last_used_at ? ", last sync #{connection.last_used_at.strftime('%b %-d, %-I:%M %p')} UTC" : ", waiting for the script's first sync" %>.</p>
