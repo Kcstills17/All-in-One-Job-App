@@ -401,7 +401,7 @@ function ring(value, goal, size = 64) {
   return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">
     <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="var(--line)" stroke-width="7"/>
     <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${stroke}" stroke-width="7" stroke-linecap="round"
-      stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - frac)}" transform="rotate(-90 ${size / 2} ${size / 2})"/>
+      stroke-dasharray="${c}" class="arc" data-empty="${c}" style="stroke-dashoffset:${c * (1 - frac)}" transform="rotate(-90 ${size / 2} ${size / 2})"/>
     ${goal && value >= goal ? `<text x="50%" y="50%" dy=".35em" text-anchor="middle" fill="var(--good)" font-size="20">✓</text>` : ""}
   </svg>`;
 }
@@ -435,7 +435,7 @@ function renderGoals() {
   const tile = (label, count, goal, sub) => `<div class="goal">
       ${on ? ring(count, goal) : ""}
       <div><span class="sub" style="margin:0">${label}</span>
-        <b>${count}${on && goal ? `<small> / ${goal}</small>` : ""}</b>
+        <b><span class="num">${count}</span>${on && goal ? `<small> / ${goal}</small>` : ""}</b>
         ${on ? `<span class="sub" style="margin:0;font-size:12px">${sub}</span>` : ""}</div></div>`;
   const todaySub = !isWeekday(now) ? "Weekend — no daily goal" : todayN >= goals.day ? `<span class="ok">Goal hit</span>` : `${goals.day - todayN} to go today`;
 
@@ -459,6 +459,31 @@ function renderGoals() {
       ${on ? `<span class="sub" style="margin:0;font-size:12px">${streak ? `🔥 ${streak}-weekday streak` : "Hit today's goal to start a streak"}</span>` : ""}</div>`;
   $("#goalsOn").checked = on;
   $("#editGoals").hidden = !on;
+  animateGoals();
+}
+
+// The card is redrawn on every change, so each ring, bar and number starts where the last drawing
+// left it (empty the first time) and eases to its new value. Unchanged ones don't move.
+let goalsWere = null;
+function animateGoals() {
+  const box = $("#goals"), arcs = [...box.querySelectorAll(".arc")], bars = [...box.querySelectorAll(".col i")],
+    nums = [...box.querySelectorAll(".num")];
+  const now = { arcs: arcs.map(a => a.style.strokeDashoffset), bars: bars.map(b => b.style.height), nums: nums.map(n => +n.textContent) };
+  const from = goalsWere || { arcs: arcs.map(a => a.dataset.empty), bars: bars.map(() => "0%"), nums: nums.map(() => 0) };
+  goalsWere = now;
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  arcs.forEach((a, i) => a.style.strokeDashoffset = from.arcs[i] ?? a.dataset.empty);
+  bars.forEach((b, i) => b.style.height = from.bars[i] ?? "0%");
+  box.getBoundingClientRect(); // commit the starting values so the change below transitions
+  arcs.forEach((a, i) => a.style.strokeDashoffset = now.arcs[i]);
+  bars.forEach((b, i) => b.style.height = now.bars[i]);
+  nums.forEach((n, i) => countUp(n, from.nums[i] ?? 0, now.nums[i]));
+}
+function countUp(el, a, b, ms = 700) {
+  if (a === b) return;
+  const t0 = performance.now(), ease = t => 1 - (1 - t) ** 3;
+  const step = t => { const p = Math.min(1, (t - t0) / ms); el.textContent = Math.round(a + (b - a) * ease(p)); if (p < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
 }
 $("#goalsOn").addEventListener("change", e => { goals.on = e.target.checked; saveGoals(goals); $("#goalForm").hidden = true; renderGoals(); });
 $("#editGoals").addEventListener("click", () => {
