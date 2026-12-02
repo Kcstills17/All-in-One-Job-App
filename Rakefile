@@ -97,6 +97,23 @@ task :import do
   puts "Imported into #{ENV.fetch('EMAIL')}: #{Import.run(ENV.fetch('EMAIL'), dir)}"
 end
 
+desc "Match unmatched Inbox emails again with the current rules: rake gmail:rematch [DRY=1]"
+task "gmail:rematch" do
+  require_relative "models"; require_relative "gmail_ingest"
+  counts = Hash.new(0)
+  EmailMatch.where(status: "pending", application_id: nil).all.group_by(&:account_id).each do |account_id, matches|
+    apps = GmailIngest.apps(account_id)
+    matches.each do |m|
+      name, address = m.sender.include?(" · ") ? m.sender.split(" · ", 2) : ["", m.sender]
+      found = GmailScan.match({ from_name: name, from_address: address, subject: m.subject, text: m.sentence, date: m.email_on }, apps)
+      change = { application_id: found[:app]&.dig(:id), candidates: Array(found[:candidates]).map { _1[:id] }.join(",") }
+      counts[found[:app] ? :matched : change[:candidates].empty? ? :still_unknown : :likely_offered] += 1
+      m.update(change) unless ENV["DRY"]
+    end
+  end
+  puts "#{ENV['DRY'] ? 'Would change' : 'Changed'}: #{counts}"
+end
+
 desc "Re-sort pending Gmail next-step suggestions with the current rules: rake gmail:refile [DRY=1]"
 task "gmail:refile" do
   require_relative "models"

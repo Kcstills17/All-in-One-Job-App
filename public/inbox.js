@@ -102,7 +102,7 @@ const appliedAfter = (j, m) => j.applied_on && m.email_on && j.applied_on > m.em
 function searchJobs(q) {
   const ws = words(q);
   if (!ws.length) return [];
-  return jobs.filter(j => { const hay = `${j.company} ${j.title} ${j.applied_on}`.toLowerCase(); return ws.every(w => hay.includes(w)); })
+  return jobs.filter(j => { const hay = `${j.company} ${j.title} ${j.applied_on} ${j.url || ""}`.toLowerCase(); return ws.every(w => hay.includes(w)); })
     .sort((a, b) => (b.applied_on || "").localeCompare(a.applied_on || "")).slice(0, 8);
 }
 const pickButtons = (list, picked) => list.map(c => `<button type="button" class="ghost inCand" data-id="${c.id}" aria-pressed="${c.id === picked}">${esc(jobLabel(c))}</button>`).join("");

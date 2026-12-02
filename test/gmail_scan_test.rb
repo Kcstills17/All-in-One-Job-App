@@ -42,6 +42,28 @@ class GmailScanTest < Minitest::Test
     assert_equal 4, GmailScan.match(email(from_name: "Scale AI Recruiting"), APPS)[:app][:id], "\"Scale AI\" is Scale"
   end
 
+  def test_saved_names_that_differ_from_the_senders_still_match
+    apps = [{ id: 7, company: "Hingehealth", title: "Software Engineer II", applied_on: Date.new(2026, 2, 19) },
+            { id: 8, company: "NIQ", title: "FDE AI Engineer", url: "https://jobs.smartrecruiters.com/oneclick-ui/company/NielsenIQ/publication/c2", applied_on: Date.new(2026, 9, 23) },
+            { id: 9, company: "Nava", title: "SE", url: "https://jobs.smartrecruiters.com/Nava3/7439", applied_on: Date.new(2026, 8, 12) }]
+    hinge = email(from_name: "Hinge Health Hiring Team", from_address: "no-reply@ashbyhq.com", subject: "Thanks for your interest in Hinge Health")
+    assert_equal 7, GmailScan.match(hinge, apps)[:app][:id]
+    niq = email(from_name: "NielsenIQ Hiring Team", from_address: "notifications@smartrecruiters.com",
+                subject: "Thanks for applying at NielsenIQ to Forward Deployed AI Engineer (Multiple Levels)", date: Date.new(2026, 10, 26))
+    assert_equal [8], GmailScan.match(niq, apps)[:candidates].map { _1[:id] }, "a link's company is only offered"
+    assert_equal "the zebra", GmailScan.key(GmailScan.ats_slug("https://jobs.ashbyhq.com/The%20zebra/b350"))
+    assert_nil GmailScan.match(email(from_name: "DentalXChange", from_address: "no-reply@us.greenhouse-mail.io"), apps)[:app]
+  end
+
+  def test_names_one_letter_off_are_offered
+    apps = [{ id: 1, company: "Automatic", title: "SE", applied_on: Date.new(2026, 1, 1) },
+            { id: 2, company: "Twilo", title: "SE", applied_on: Date.new(2026, 1, 1) },
+            { id: 3, company: "MongoDB Careers", title: "SE", applied_on: Date.new(2026, 1, 1) }]
+    assert_equal [1], GmailScan.match(email(from_address: "jobs@automattic.com", subject: "Your application to work at Automattic"), apps)[:candidates].map { _1[:id] }
+    assert_equal [2], GmailScan.match(email(from_address: "no-reply@twilio.com", subject: "Twilio Update"), apps)[:candidates].map { _1[:id] }
+    assert_equal 3, GmailScan.match(email(from_address: "no-reply@mongodb.com"), apps)[:app][:id]
+  end
+
   def test_role_title_picks_between_applications_to_one_company
     m = GmailScan.match(email(from_name: "Cribl", subject: "Software Engineer, Streaming Integrations: an update"), APPS)
     assert_equal [2, :role], [m[:app][:id], m[:confidence]]
