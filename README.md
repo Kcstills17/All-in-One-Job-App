@@ -48,7 +48,7 @@ To undo bad changes in the live database, download an artifact and replace the t
 ```sh
 gpg -d -o db.dump backup-YYYY-MM-DD.dump.gpg
 URL='<DATABASE_URL from .env.production>'
-T="resumes applications application_events companies email_matches gmail_tokens prep_notes referrals"  # parents first
+T="resumes resume_files applications application_events companies email_matches gmail_tokens prep_notes referrals"  # parents first
 psql "$URL" -c "truncate ${T// /,}"
 for t in $T; do pg_restore --data-only --no-owner --no-privileges -t $t -d "$URL" db.dump; done
 rm db.dump
