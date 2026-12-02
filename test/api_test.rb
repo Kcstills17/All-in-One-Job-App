@@ -142,4 +142,18 @@ class ApiTest < Minitest::Test
     assert_equal ["Mine"], api("GET", "/api/jobs")[1].map { _1["company"] }
     assert_equal ["My contact"], api("GET", "/api/referrals")[1]["referrals"].map { _1["name"] }
   end
+
+  def test_new_applications_use_the_browsers_date
+    log_in("me@example.com")
+    dates = [840, -840].map do |offset|
+      set_cookie "tz_offset=#{offset}"
+      _, job = api("POST", "/api/jobs", { company: "Tz #{offset}" })
+      assert_equal (Time.now.utc - offset * 60).to_date.to_s, job["applied_on"]
+      job["applied_on"]
+    end
+    refute_equal(*dates, "14 hours behind and ahead of UTC are always different days")
+    set_cookie "tz_offset=nonsense"
+    _, job = api("POST", "/api/jobs", { company: "No offset" })
+    assert_equal Date.today.to_s, job["applied_on"], "a missing or odd offset falls back to the server's date"
+  end
 end

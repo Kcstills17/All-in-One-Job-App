@@ -1,3 +1,6 @@
+// The server fills in "today" for new applications and steps; tell it this device's UTC offset so
+// that's your date, not the server's (UTC is already tomorrow on a US evening).
+document.cookie = `tz_offset=${new Date().getTimezoneOffset()}; path=/; max-age=31536000; samesite=lax`;
 // Dark mode. Loaded in <head> so a saved choice applies before the page paints (no white flash).
 // It follows the device until the toggle picks a theme, which this browser then remembers.
 // ponytail: remembered per browser; save it on the account when settings get their own table.
