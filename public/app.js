@@ -690,7 +690,8 @@ function renderResumes() {
   const today = ymd(new Date()), current = resumeFor({ applied_on: today }, resumeList);
   const rows = resumeList.length ? resumeStats(visible(), resumeList, responded, interviewedJ) : [];
   $("#resumeRows").innerHTML = rows.map(({ resume: r, sent, responses, interviews }) => `<tr data-id="${r?.id || ""}">
-    <td>${r ? `<b>${esc(r.name)}</b>${r === current ? ` <span class="pill">current</span>` : ""}${webLink(r.url) ? ` <a href="${esc(r.url)}" target="_blank" rel="noopener" title="Open file">↗</a>` : ""}
+    <td>${r ? `<b>${esc(r.name)}</b>${r === current ? ` <span class="pill">current</span>` : ""}${webLink(r.url) ? ` <a href="${esc(r.url)}" target="_blank" rel="noopener" title="Open link">↗</a>` : ""}
+      ${r.file ? `<div class="sub" style="margin:2px 0 0"><a href="/api/resumes/${r.id}/file" download>${esc(r.file)}</a> <button type="button" class="ghost resFileDel" aria-label="Remove ${esc(r.file)}" title="Remove file">✕</button></div>` : ""}
       ${r.notes ? `<div class="sub" style="margin:2px 0 0">${esc(r.notes)}</div>` : ""}` : `<span class="sub" style="margin:0">No version (before your first)</span>`}</td>
     <td style="white-space:nowrap">${r ? esc(r.started_on) : "—"}</td>
     <td>${sent.toLocaleString()}</td>
@@ -703,14 +704,30 @@ function renderResumes() {
 }
 $("#resumeForm").addEventListener("submit", async e => {
   e.preventDefault();
-  const data = Object.fromEntries(new FormData(e.target));
-  const res = await api(resumeEditing ? `/api/resumes/${resumeEditing}` : "/api/resumes",
+  const { file, ...data } = Object.fromEntries(new FormData(e.target));
+  if (file?.size > 2 * 1024 * 1024) return void ($("#resumeMsg").textContent = "Error: that file is over 2 MB");
+  let res = await api(resumeEditing ? `/api/resumes/${resumeEditing}` : "/api/resumes",
     { method: resumeEditing ? "PATCH" : "POST", body: JSON.stringify(data) });
   if (res.error) return void ($("#resumeMsg").textContent = `Error: ${res.error}`);
+  const up = file?.size && await uploadResume(res.id, file);
+  if (up?.error) { // the version is saved; keep editing it so another try adds the file to it, not a copy
+    resumeList = await api("/api/resumes"); renderResumes();
+    resumeEditing = res.id; $("#resumeSave").textContent = "Save changes"; $("#resumeCancel").hidden = false;
+    return void ($("#resumeMsg").textContent = `Saved ${res.name}, but not the file: ${up.error}`);
+  }
   resumeList = await api("/api/resumes");
   $("#resumeMsg").textContent = `${resumeEditing ? "Saved" : "Added"}: ${res.name}`;
   resumeCancel(); render();
 });
+// The file goes up as raw bytes (it isn't JSON), with its name in a header.
+async function uploadResume(id, file) {
+  saveState("busy");
+  const res = await fetch(`/api/resumes/${id}/file`, { method: "PUT", body: file,
+    headers: { "x-csrf-token": await csrf(), "x-file-name": encodeURIComponent(file.name) } });
+  const data = await res.json();
+  saveState(res.ok ? "done" : "fail");
+  return data;
+}
 function resumeCancel() {
   resumeEditing = null; $("#resumeForm").reset(); $("#resumeSave").textContent = "Add version"; $("#resumeCancel").hidden = true;
 }
@@ -721,6 +738,10 @@ $("#resumeRows").addEventListener("click", async e => {
     const f = $("#resumeForm"); resumeEditing = id;
     for (const k of ["name", "url", "started_on", "notes"]) f[k].value = r[k];
     $("#resumeSave").textContent = "Save changes"; $("#resumeCancel").hidden = false; f.name.focus();
+  }
+  if (e.target.matches(".resFileDel") && await ask(`Remove the file ${r.file} from ${r.name}?`, { ok: "Remove", danger: true })) {
+    await api(`/api/resumes/${id}/file`, { method: "DELETE" });
+    resumeList = await api("/api/resumes"); renderResumes();
   }
   if (e.target.matches(".resDel") && await ask(`Delete ${r.name}? Applications that picked it go back to "by date".`, { ok: "Delete", danger: true })) {
     await api(`/api/resumes/${id}`, { method: "DELETE" });

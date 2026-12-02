@@ -107,13 +107,37 @@ module Api
     r.on "resumes" do
       resumes = Resume.where(account_id: account_id)
       r.is do
-        r.get { resumes.order(:started_on, :id).all.map(&:to_api) }
+        r.get { names = ResumeFile.names(account_id); resumes.order(:started_on, :id).all.map { _1.to_api(names[_1.id]) } }
         r.post { Resume.create(account_id: account_id, **resume_fields(r.POST, required: true)).to_api }
       end
-      r.is Integer do |id|
+      r.on Integer do |id|
         resume = resumes.first(id: id) or not_found(r)
-        r.patch { resume.tap { _1.update(resume_fields(r.POST)) }.to_api }
-        r.delete { resume.destroy; { ok: true } } # its applications go back to "by date"
+        r.is do
+          r.patch { resume.update(resume_fields(r.POST)); resume.to_api(ResumeFile.names(account_id)[id]) }
+          r.delete { resume.destroy; { ok: true } } # its applications go back to "by date"; its file goes too
+        end
+        # The file itself: PUT the raw bytes with the file name in x-file-name; GET downloads it.
+        r.is "file" do
+          file = ResumeFile.where(account_id:, resume_id: id)
+          r.get do
+            f = file.first or not_found(r)
+            type = ResumeFile::TYPES.fetch(f.name[/\.(\w+)\z/, 1].to_s.downcase).first
+            r.halt([200, { "content-type" => type, "x-content-type-options" => "nosniff",
+                           "content-disposition" => "attachment; filename*=UTF-8''#{CGI.escape(f.name).gsub('+', '%20')}" },
+                    [f.data.unpack1("m0")]])
+          end
+          r.put do
+            name = File.basename(CGI.unescape(env["HTTP_X_FILE_NAME"].to_s)).strip[0, 200]
+            type, magic = ResumeFile::TYPES[name[/\.(\w+)\z/, 1].to_s.downcase]
+            raise Invalid, "Upload a PDF or Word (.docx) file" unless type
+            bytes = r.body.read(ResumeFile::MAX + 1).to_s.b
+            raise Invalid, "That file is over 2 MB" if bytes.bytesize > ResumeFile::MAX
+            raise Invalid, "That isn't a real .#{name[/\w+\z/]} file" unless bytes.start_with?(magic.b)
+            DB.transaction { file.delete; ResumeFile.create(resume_id: id, account_id:, name:, data: [bytes].pack("m0")) }
+            resume.to_api(name)
+          end
+          r.delete { file.delete; resume.to_api }
+        end
       end
     end
 

@@ -107,7 +107,22 @@ class Resume < Sequel::Model
   end
   include Encrypted
 
-  def to_api = { id: id.to_s, name:, url:, notes:, started_on: started_on.to_s }
+  def to_api(file_name = nil) = { id: id.to_s, name:, url:, notes:, started_on: started_on.to_s, file: file_name }
+end
+
+class ResumeFile < Sequel::Model
+  unrestrict_primary_key
+  def self.encrypted = %i[name data]
+  plugin :column_encryption do |enc|
+    encrypted.each { enc.column _1, format: Encrypted::TEXT }
+  end
+  include Encrypted
+
+  MAX = 2 * 1024 * 1024
+  TYPES = { "pdf" => ["application/pdf", "%PDF-"],
+            "docx" => ["application/vnd.openxmlformats-officedocument.wordprocessingml.document", "PK\x03\x04"] }.freeze
+  # File names of an account's resumes, by resume id, without loading the files.
+  def self.names(account_id) = where(account_id:).select(:resume_id, :name).all.to_h { [_1.resume_id, _1.name] }
 end
 
 # Gmail scan. Only the token's digest is kept; the token itself is shown once.
