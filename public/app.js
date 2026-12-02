@@ -118,7 +118,7 @@ async function load() {
 }
 
 // ---- Tabs: only the open view renders (the Sankey can't measure itself while hidden). Linkable: /?view=referrals ----
-const VIEWS = ["applications", "inbox", "interviews", "saved", "referrals", "together", "trash"];
+const VIEWS = ["applications", "inbox", "interviews", "saved", "referrals", "resumes", "together", "trash"];
 let view = VIEWS.find(v => v === new URLSearchParams(location.search).get("view")) || "applications";
 function showView() {
   VIEWS.forEach(v => { $(`#view-${v}`).hidden = v !== view; });
