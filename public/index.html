@@ -45,6 +45,7 @@
     <button type="button" data-view="interviews" id="tabInterviews"><svg class="ic" aria-hidden="true"><use href="#i-calendar"/></svg><span class="label">Interviews</span><span class="count"></span></button>
     <button type="button" data-view="saved" id="tabSaved"><svg class="ic" aria-hidden="true"><use href="#i-bookmark"/></svg><span class="label">Saved</span><span class="count"></span></button>
     <button type="button" data-view="referrals" id="tabRefs"><svg class="ic" aria-hidden="true"><use href="#i-referral"/></svg><span class="label">Referrals</span><span class="count"></span></button>
+    <button type="button" data-view="resumes"><svg class="ic" aria-hidden="true"><use href="#i-doc"/></svg><span class="label">Resumes</span></button>
     <button type="button" data-view="together"><svg class="ic" aria-hidden="true"><use href="#i-together"/></svg><span class="label">Together</span><span class="count"></span></button>
   </nav>
   <div class="side-foot">
@@ -167,24 +168,6 @@
       </table>
     </div>
     <p class="sub" style="margin:8px 0 0;font-size:12px">Uses each role's salary midpoint. Hourly pay is converted at 2,080 hrs/yr. Click a bar or row to list those roles below.</p>
-  </section>
-
-  <section class="card" id="resumeCard">
-    <h2 style="margin-bottom:4px"><span class="tile" aria-hidden="true"><svg class="ic"><use href="#i-doc"/></svg></span>Resume versions</h2>
-    <p class="sub" style="margin:0 0 10px">Each application uses the version you were sending on its applied date, unless you pick one in its details.</p>
-    <div class="table-wrap" style="max-height:none"><table>
-      <thead><tr><th>Version</th><th>Since</th><th>Sent</th><th>Responses</th><th>Interviews</th><th></th></tr></thead>
-      <tbody id="resumeRows"></tbody></table></div>
-    <form id="resumeForm" class="row" style="margin-top:10px">
-      <input name="name" placeholder="Name, e.g. FDE v3" required aria-label="Version name">
-      <input type="url" name="url" placeholder="Link to the file (optional)" aria-label="Link to the file">
-      <label class="row" style="font-size:13px;color:var(--muted)">Sent from <input type="date" name="started_on" required></label>
-      <input name="notes" placeholder="What changed (optional)" aria-label="What changed" style="flex:1 1 220px">
-      <label class="row" style="font-size:13px;color:var(--muted)">File <input type="file" name="file" accept=".pdf,.docx" aria-label="Resume file, PDF or Word, up to 2 MB"></label>
-      <button id="resumeSave">Add version</button>
-      <button type="button" class="ghost" id="resumeCancel" hidden>Cancel</button>
-    </form>
-    <div class="msg" id="resumeMsg"></div>
   </section>
 
   <section class="card">
@@ -315,6 +298,26 @@
     <p class="sub" style="margin:0 0 10px">Jobs you mean to apply to. They stay out of your stats until you press Applied.</p>
     <ul class="fu-list" id="leadList"></ul>
   </section>
+  </div>
+
+  <div class="view" id="view-resumes" hidden>
+    <section class="card" id="resumeCard">
+      <h2 style="margin-bottom:4px"><span class="tile" aria-hidden="true"><svg class="ic"><use href="#i-doc"/></svg></span>Resume versions</h2>
+      <p class="sub" style="margin:0 0 10px">Each application uses the version you were sending on its applied date, unless you pick one in its details.</p>
+      <div class="table-wrap" style="max-height:none"><table>
+        <thead><tr><th>Version</th><th>Since</th><th>Sent</th><th>Responses</th><th>Interviews</th><th></th></tr></thead>
+        <tbody id="resumeRows"></tbody></table></div>
+      <form id="resumeForm" class="row" style="margin-top:10px">
+        <input name="name" placeholder="Name, e.g. FDE v3" required aria-label="Version name">
+        <input type="url" name="url" placeholder="Link to the file (optional)" aria-label="Link to the file">
+        <label class="row" style="font-size:13px;color:var(--muted)">Sent from <input type="date" name="started_on" required></label>
+        <input name="notes" placeholder="What changed (optional)" aria-label="What changed" style="flex:1 1 220px">
+        <label class="row" style="font-size:13px;color:var(--muted)">File <input type="file" name="file" accept=".pdf,.docx" aria-label="Resume file, PDF or Word, up to 2 MB"></label>
+        <button id="resumeSave">Add version</button>
+        <button type="button" class="ghost" id="resumeCancel" hidden>Cancel</button>
+      </form>
+      <div class="msg" id="resumeMsg"></div>
+    </section>
   </div>
 
   <div class="view" id="view-referrals" hidden>
