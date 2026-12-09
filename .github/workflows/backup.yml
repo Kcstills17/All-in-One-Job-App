@@ -21,6 +21,9 @@ jobs:
           BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
         run: |
           set -euo pipefail
+          for s in DATABASE_URL BACKUP_PASSPHRASE; do
+            [ -n "${!s}" ] || { echo "::error::Repo secret $s is missing. Add it under Settings > Secrets and variables > Actions."; exit 1; }
+          done
           # pg_dump must be at least the server's version (Neon runs 18).
           docker run --rm -e DATABASE_URL -v "$PWD:/out" postgres:18 sh -c \
             'pg_dump -Fc --no-owner --no-privileges --exclude-table=account_password_hashes --exclude-table=schema_info_password -f /out/db.dump "$DATABASE_URL"'
