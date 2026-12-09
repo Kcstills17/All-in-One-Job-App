@@ -46,7 +46,7 @@ class InterviewNotesTest < Minitest::Test
     _, job = api("POST", "/api/jobs", { company: "Acme" })
     _, job = api("PATCH", "/api/jobs/#{job['id']}", { prep: "Pitch: support + Ruby" })
     assert_equal "Pitch: support + Ruby", job["prep"]
-    _, job = api("POST", "/api/jobs/#{job['id']}/events", { stage: "Technical Interview", on: "2026-12-02", checked: ["Tested the link", " "] })
+    _, job = api("POST", "/api/jobs/#{job['id']}/events", { stage: "Technical Interview", on: Date.today.to_s, checked: ["Tested the link", " "] })
     assert_equal ["Tested the link"], job["history"].last["checked"]
     _, job = api("PATCH", "/api/jobs/#{job['id']}/events/1", { note: "went well" })
     assert_equal ["Tested the link"], job["history"].last["checked"], "editing the note keeps the ticks"
