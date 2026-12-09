@@ -86,9 +86,9 @@ class ApiTest < Minitest::Test
   def test_interview_time_on_a_step
     log_in("me@example.com")
     _, job = api("POST", "/api/jobs", { company: "Acme" })
-    _, job = api("POST", "/api/jobs/#{job['id']}/events", { stage: "Technical Interview", on: "2026-12-02", at: "14:30" })
+    _, job = api("POST", "/api/jobs/#{job['id']}/events", { stage: "Technical Interview", on: Date.today.to_s, at: "14:30" })
     step = job["history"].last
-    assert_equal ["Technical Interview", "2026-12-02", "14:30"], step.values_at("stage", "on", "at")
+    assert_equal ["Technical Interview", Date.today.to_s, "14:30"], step.values_at("stage", "on", "at")
     _, job = api("PATCH", "/api/jobs/#{job['id']}/events/1", { note: "with Sam" })
     assert_equal ["14:30", "with Sam"], job["history"].last.values_at("at", "note"), "editing the note keeps the time"
     _, job = api("PATCH", "/api/jobs/#{job['id']}/events/1", { at: "" })
