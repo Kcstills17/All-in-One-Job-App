@@ -72,6 +72,18 @@ class GmailScanTest < Minitest::Test
     assert_equal [2, 3], unclear[:candidates].map { _1[:id] }
   end
 
+  def test_move_forward_in_a_rejection_isnt_a_role_title
+    apps = [{ id: 10, company: "Bland AI", title: "Forward Deployed Engineer", applied_on: Date.new(2026, 2, 24) },
+            { id: 11, company: "Bland", title: "Internal Platform Engineer", applied_on: Date.new(2026, 11, 17) }]
+    m = GmailScan.match(email(from_name: "Wesley Sheh", from_address: "wesley@bland.ai", subject: "Thanks for spending time with us - Bland AI",
+                              text: "After careful consideration, we've decided not to move forward at this time.", date: Date.new(2026, 12, 15)), apps)
+    assert_nil m[:app]
+    assert_equal [10, 11], m[:candidates].map { _1[:id] }
+    m = GmailScan.match(email(from_address: "wesley@bland.ai", subject: "Your Internal Platform Engineer application - Bland AI",
+                              date: Date.new(2026, 12, 15)), apps)
+    assert_equal [11, :role], [m[:app][:id], m[:confidence]]
+  end
+
   def test_only_applications_sent_before_the_email
     assert_nil GmailScan.match(email(from_name: "Later Co", date: Date.new(2026, 3, 10)), APPS)[:app]
     assert_equal 5, GmailScan.match(email(from_name: "Later Co", date: Date.new(2026, 4, 2)), APPS)[:app][:id]
@@ -97,6 +109,8 @@ class GmailRealWorldTest < Minitest::Test
     assert_equal :moving_on, cat(subject: "Thanks for applying", text: "We'd like to schedule a call with you this week.")
     assert_equal :moving_on, cat(subject: "Re: Helpt opportunity", text: "As a next step in our hiring process, we'd love for you to complete a short exercise.")
     assert_equal :moving_on, cat(subject: "Checking your availability for a phone interview", text: "")
+    assert_equal :moving_on, cat(subject: "Thanks for Applying to Bland.ai — Let's Chat!",
+                                 text: "We've reviewed your application and would love to connect for an initial conversation.")
   end
 
   # Real receipts that named an interview or a call only as something that might happen later.
