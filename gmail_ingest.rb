@@ -34,6 +34,13 @@ module GmailIngest
       # A reply follows its thread to the role an earlier email in it was matched to.
       app_id = match[:app]&.dig(:id) ||
                (mine.with_encrypted_value(:thread_key, thread).exclude(application_id: nil).get(:application_id) unless thread.empty?)
+      # Two roles at one company and nothing in the email to pick between them: if this sender wrote
+      # about only one of them before, it's that one.
+      cands = Array(match[:candidates]).map { _1[:id] }
+      if !app_id && cands.size > 1 && !email[:from_address].to_s.empty?
+        before = mine.where(application_id: cands).all.select { _1.sender.to_s.split(" · ").last.to_s.casecmp?(email[:from_address]) }
+        app_id = before.first.application_id if before.map(&:application_id).uniq.size == 1
+      end
       decision = %i[rejected moving_on].include?(result&.dig(:category))
       next counts[result ? :confirmation : :not_job] += 1 unless decision || app_id
       EmailMatch.create(account_id: account_id, msg_key: id, thread_key: thread.empty? ? nil : thread, email_on: email[:date],

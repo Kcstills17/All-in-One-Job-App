@@ -26,7 +26,8 @@ module GmailScan
       "set up a call", "like to invite you", "invite you to interview", "invite you to a", "phone interview",
       "phone screen", "video interview", "technical interview", "take-home", "take home assignment", "coding challenge",
       "coding assessment", "online assessment", "complete an assessment", "love for you to complete", "calendly.com",
-      "your availability", "times that work", "move you forward", "moving you forward", "advance you to", "next round"
+      "your availability", "times that work", "move you forward", "moving you forward", "advance you to", "next round",
+      "love to connect", "initial conversation", "intro call", "introductory call"
     ],
     confirmation: [
       "received your application", "thank you for applying", "thanks for applying", "application has been received",
@@ -134,7 +135,8 @@ module GmailScan
     list = hits.select { _2 == best }.map(&:first)
     return { app: list.first, confidence: :company } if list.size == 1
 
-    words = ->(s) { key(s).split.reject { _1.size < 3 }.to_set }
+    # Hiring-email filler doesn't count: "move forward" in a rejection isn't "Forward Deployed Engineer".
+    words = ->(s) { (key(s).split - %w[forward role position team opportunity application time]).reject { _1.size < 3 }.to_set }
     scored = list.map { |a| [a, (words[a[:title]] & words["#{email[:subject]} #{email[:text].to_s[0, 3000]}"]).size] }.sort_by { -_2 }
     if scored[0][1] > 0 && scored[0][1] > scored[1][1]
       { app: scored[0][0], confidence: :role }

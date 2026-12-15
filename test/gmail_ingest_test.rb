@@ -85,6 +85,18 @@ class GmailIngestTest < Minitest::Test
     refute_includes DB[:email_matches].all.map(&:values).flatten.join, "thread-18c2f4ab", "thread ids are encrypted"
   end
 
+  def test_an_unclear_email_goes_to_the_role_its_sender_wrote_about_before
+    platform = Application.create(account_id: @me, company: "Bland", title: "Internal Platform Engineer", applied_on: Date.new(2026, 3, 1))
+    platform.add_event(stage: "Applied", on: Date.new(2026, 3, 1), note: "")
+    Application.create(account_id: @me, company: "Bland AI", title: "Forward Deployed Engineer", applied_on: Date.new(2026, 2, 1)).add_event(stage: "Applied", note: "")
+    st, = ingest([
+      mail("b1", from: "Wesley <wesley@bland.ai>", subject: "Your Internal Platform Engineer application", body: "We've received your application."),
+      mail("b2", from: "Wesley <wesley@bland.ai>", subject: "Thanks for spending time with us - Bland AI", body: REJECT, date: "2026-03-20T15:00:00Z")
+    ])
+    assert_equal 200, st
+    assert_equal platform.id, EmailMatch.all.find { _1.msg_key == "b2" }.application_id
+  end
+
   def test_the_script_says_which_mailbox_it_reads
     ingest([], mailbox: "kcstills17@gmail.com")
     assert_equal "kcstills17@gmail.com", GmailToken[@me].mailbox
