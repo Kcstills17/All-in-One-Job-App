@@ -469,9 +469,15 @@ function animateGoals() {
   const box = $("#goals"), arcs = [...box.querySelectorAll(".arc")], bars = [...box.querySelectorAll(".col i")],
     nums = [...box.querySelectorAll(".num")];
   const now = { arcs: arcs.map(a => a.style.strokeDashoffset), bars: bars.map(b => b.style.height), nums: nums.map(n => +n.textContent) };
+  const first = !goalsWere;
   const from = goalsWere || { arcs: arcs.map(a => a.dataset.empty), bars: bars.map(() => "0%"), nums: nums.map(() => 0) };
   goalsWere = now;
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  // What changed since the last draw flashes bright, so an update is easy to spot (not on page load).
+  if (!first) {
+    const flash = (els, key) => els.forEach((el, i) => { if (from[key][i] !== now[key][i]) (el.closest("svg") || el).classList.add("flash"); });
+    flash(arcs, "arcs"); flash(bars, "bars"); flash(nums, "nums");
+  }
   arcs.forEach((a, i) => a.style.strokeDashoffset = from.arcs[i] ?? a.dataset.empty);
   bars.forEach((b, i) => b.style.height = from.bars[i] ?? "0%");
   box.getBoundingClientRect(); // commit the starting values so the change below transitions
@@ -479,7 +485,7 @@ function animateGoals() {
   bars.forEach((b, i) => b.style.height = now.bars[i]);
   nums.forEach((n, i) => countUp(n, from.nums[i] ?? 0, now.nums[i]));
 }
-function countUp(el, a, b, ms = 700) {
+function countUp(el, a, b, ms = 550) {
   if (a === b) return;
   const t0 = performance.now(), ease = t => 1 - (1 - t) ** 3;
   const step = t => { const p = Math.min(1, (t - t0) / ms); el.textContent = Math.round(a + (b - a) * ease(p)); if (p < 1) requestAnimationFrame(step); };
@@ -863,8 +869,9 @@ $("#leadList").addEventListener("click", async e => {
   if (e.target.matches(".leadDel")) moveToTrash("jobs", id, byId(id).company || "the saved job");
 });
 // A changed job can move between Saved and the applications (e.g. its stage changed in the detail panel).
+// A new one is added, so adding an application redraws at once instead of reloading every list.
 function replaceJob(job) {
-  const all = [...jobs, ...leads].map(j => j.id === job.id ? job : j).sort((a, b) => b.id - a.id);
+  const all = [job, ...[...jobs, ...leads].filter(j => j.id !== job.id)].sort((a, b) => b.id - a.id);
   leads = all.filter(isLead); jobs = all.filter(j => !isLead(j));
   render(); highlight(job.id);
 }
@@ -883,7 +890,9 @@ async function addJob(form, saved = false) {
   }
   $("#msg").textContent = job.error ? `Error: ${job.error}` : `${verb}: ${job.company} — ${job.title}`;
   if (job.error) return;
-  form.reset(); await load(); highlight(job.id);
+  form.reset(); replaceJob(job);
+  const loc = String(job.location || "").trim();
+  if (loc && !canonLoc(loc)) { LOCS.push(loc); $("#cityList").insertAdjacentHTML("beforeend", `<option value="${esc(loc)}">`); }
   // Heads-up when you've applied to this company before.
   const prior = jobs.filter(j => j.id !== job.id && job.company && lc0(j.company).trim() === lc0(job.company).trim());
   if (prior.length && !job.duplicate && !saved) {
